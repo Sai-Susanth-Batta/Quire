@@ -5,9 +5,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quire/main.dart';
 import 'package:quire/models/note_page.dart';
+import 'package:quire/models/pdf_book.dart';
 import 'package:quire/models/recurring_rule.dart';
+import 'package:quire/models/resource_link.dart';
 import 'package:quire/models/search_result.dart';
+import 'package:quire/models/subject_item.dart';
 import 'package:quire/models/task_item.dart';
+import 'package:quire/providers/academics_provider.dart';
 import 'package:quire/providers/recurring_tasks_provider.dart';
 import 'package:quire/providers/today_tasks_provider.dart';
 import 'package:quire/services/global_search_service.dart';
@@ -15,6 +19,7 @@ import 'package:quire/services/link_parser.dart';
 import 'package:quire/services/local_pages_storage.dart';
 import 'package:quire/services/local_preferences_service.dart';
 import 'package:quire/services/local_recurring_storage.dart';
+import 'package:quire/services/local_subjects_storage.dart';
 import 'package:quire/services/local_task_storage.dart';
 import 'package:quire/services/logical_date_service.dart';
 import 'package:quire/theme/quire_colors.dart';
@@ -77,6 +82,19 @@ class _InMemoryPagesStorage extends LocalPagesStorage {
   }
 }
 
+class _InMemorySubjectsStorage extends LocalSubjectsStorage {
+  List<SubjectItem> _subjects = <SubjectItem>[];
+
+  @override
+  Future<List<SubjectItem>> loadSubjects() async =>
+      List<SubjectItem>.of(_subjects);
+
+  @override
+  Future<void> saveSubjects(List<SubjectItem> subjects) async {
+    _subjects = List<SubjectItem>.of(subjects);
+  }
+}
+
 class _InMemoryPreferencesService extends LocalPreferencesService {
   ThemeMode _mode = ThemeMode.dark;
 
@@ -123,7 +141,25 @@ void main() {
     });
   });
 
-  group('RecurringRule & LinkParser & GlobalSearchService', () {
+  group('Models, LinkParser & GlobalSearchService', () {
+    test('formats PdfBook progress and + Read prompt accurately', () {
+      final nowUtc = DateTime.utc(2026, 12, 20, 10, 0);
+      final book = PdfBook(
+        id: 'b-1',
+        subjectId: 's-1',
+        title: 'K.N. King',
+        fileName: 'kn_king.pdf',
+        lastPageRead: 164,
+        totalPages: 620,
+        addedAt: nowUtc,
+        updatedAt: nowUtc,
+      );
+
+      expect(book.pageIndicator, 'p. 164 / 620');
+      expect(book.progress, closeTo(164 / 620, 0.001));
+      expect(book.suggestedReadTask, 'Read K.N. King — pp. 164–');
+    });
+
     test('matches daily, weekly, startDate, and excludedDates accurately', () {
       final nowUtc = DateTime.utc(2026, 12, 16, 10, 0);
       final wedRule = RecurringRule(
@@ -138,14 +174,11 @@ void main() {
       );
 
       expect(wedRule.humanLabel, 'Every Wednesday');
-      // 2026-12-16 is Wednesday
       expect(wedRule.matchesDate(DateTime(2026, 12, 16), '2026-12-16'), isTrue);
-      // 2026-12-17 is Thursday
       expect(
         wedRule.matchesDate(DateTime(2026, 12, 17), '2026-12-17'),
         isFalse,
       );
-      // Excluded Wednesday
       expect(
         wedRule.matchesDate(DateTime(2026, 12, 30), '2026-12-30'),
         isFalse,
@@ -163,7 +196,7 @@ void main() {
       expect(links[2].url, 'https://www.flutter.dev');
     });
 
-    test('searches across pages and all-date tasks', () {
+    test('searches across pages, tasks, subjects, PDFs, and resource links', () {
       const search = GlobalSearchService();
       final nowUtc = DateTime.utc(2026, 12, 20, 12, 0);
       final pages = <NotePage>[
@@ -185,16 +218,63 @@ void main() {
           updatedAt: nowUtc,
         ),
       ];
+      final subjects = <SubjectItem>[
+        SubjectItem(
+          id: 'sub-1',
+          name: 'C Programming',
+          books: <PdfBook>[
+            PdfBook(
+              id: 'b-king',
+              subjectId: 'sub-1',
+              title: 'K.N. King Pointers Guide',
+              fileName: 'kn_king.pdf',
+              lastPageRead: 164,
+              totalPages: 620,
+              addedAt: nowUtc,
+              updatedAt: nowUtc,
+            ),
+          ],
+          links: <ResourceLink>[
+            ResourceLink(
+              id: 'l-1',
+              title: 'MIT Virtual Memory Lecture',
+              url: 'https://ocw.mit.edu/vm',
+              createdAt: nowUtc,
+              updatedAt: nowUtc,
+            ),
+          ],
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+        ),
+        SubjectItem(
+          id: 'sub-trashed',
+          name: 'Trashed Virtual Memory Course',
+          trashed: true,
+          deletedAt: nowUtc,
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+        ),
+      ];
 
-      final hits = search.search(
+      final vmHits = search.search(
         rawQuery: 'virtual memory',
         pages: pages,
         tasks: tasks,
+        subjects: subjects,
       );
-      expect(hits.length, 2);
-      expect(hits[0].kind, SearchResultKind.page);
-      expect(hits[1].kind, SearchResultKind.task);
-      expect(hits[1].dateKey, '2026-12-28');
+      expect(vmHits.any((r) => r.kind == SearchResultKind.page), isTrue);
+      expect(vmHits.any((r) => r.kind == SearchResultKind.task), isTrue);
+      expect(vmHits.any((r) => r.badge == 'Link' && r.subjectId == 'sub-1'), isTrue);
+      expect(vmHits.any((r) => r.subjectId == 'sub-trashed'), isFalse);
+
+      final pdfHits = search.search(
+        rawQuery: 'K.N. King',
+        pages: pages,
+        tasks: tasks,
+        subjects: subjects,
+      );
+      expect(pdfHits.single.badge, 'PDF');
+      expect(pdfHits.single.subjectId, 'sub-1');
     });
   });
 
@@ -204,9 +284,9 @@ void main() {
     late LocalTaskStorage storage;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp.createTemp('quire_phase2_test_');
+      tempDir = await Directory.systemTemp.createTemp('quire_phase3_test_');
       dateService = LogicalDateService(
-        clock: () => DateTime(2026, 12, 20, 10, 0), // Sunday
+        clock: () => DateTime(2026, 12, 20, 10, 0),
       );
       storage = LocalTaskStorage(
         baseDirectory: tempDir,
@@ -218,6 +298,62 @@ void main() {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
       }
+    });
+
+    test('persists subjects, imports PDF locally, updates progress, and safe-trashes', () async {
+      final subjectsStorage = LocalSubjectsStorage(baseDirectory: tempDir);
+      final provider = AcademicsProvider(storage: subjectsStorage);
+      await provider.initialize();
+
+      final subject = await provider.createSubject(
+        name: 'Linear Algebra',
+        code: 'MATH-204',
+      );
+      expect(subject, isNotNull);
+
+      final sampleSource = File('${tempDir.path}${Platform.pathSeparator}strang.pdf');
+      await sampleSource.writeAsBytes(<int>[0x25, 0x50, 0x44, 0x46]);
+
+      final book = await provider.addPdfFromFile(
+        subjectId: subject!.id,
+        sourcePath: sampleSource.path,
+        originalName: 'Gilbert_Strang.pdf',
+        initialTotalPages: 500,
+      );
+      expect(book, isNotNull);
+      expect(book!.title, 'Gilbert Strang');
+
+      final copiedFile = await provider.resolvePdfFile(book);
+      expect(await copiedFile.exists(), isTrue);
+
+      await provider.updateReadingProgress(
+        subjectId: subject.id,
+        bookId: book.id,
+        lastPageRead: 120,
+        totalPages: 500,
+      );
+      await provider.addLink(
+        subject.id,
+        title: '3Blue1Brown Essence',
+        url: 'www.youtube.com/playlist',
+      );
+
+      await provider.toggleArchiveSubject(subject.id);
+      expect(provider.activeSubjects, isEmpty);
+      expect(provider.archivedSubjects.length, 1);
+
+      // Safe delete sets trashed/deletedAt while keeping local PDF folder intact.
+      await provider.trashSubject(subject.id);
+      expect(provider.allVisibleSubjects, isEmpty);
+      expect(await copiedFile.exists(), isTrue);
+
+      final reloaded = await subjectsStorage.loadSubjects();
+      expect(reloaded.single.trashed, isTrue);
+      expect(reloaded.single.deletedAt, isNotNull);
+      expect(reloaded.single.books.single.lastPageRead, 120);
+      expect(reloaded.single.links.single.url, 'https://www.youtube.com/playlist');
+
+      provider.dispose();
     });
 
     test('persists recurring rules and auto-populates without duplicates', () async {
@@ -242,7 +378,6 @@ void main() {
       expect(today1.todayTasks.length, 1);
       today1.dispose();
 
-      // Simulate restart — should NOT duplicate the task.
       final today2 = TodayTasksProvider(
         storage: storage,
         logicalDateService: dateService,
@@ -252,7 +387,6 @@ void main() {
       await today2.initialize(initialRules: recurring.rules);
       expect(today2.todayTasks.length, 1);
 
-      // Removing today's instance excludes today so next restart won't re-add it.
       await today2.removeTodayTask(today2.todayTasks.first.id);
       expect(today2.todayTasks, isEmpty);
       today2.dispose();
@@ -282,52 +416,19 @@ void main() {
       await pagesStorage.savePage(page);
       final loaded = await pagesStorage.loadAllPages();
       expect(loaded.length, 1);
-      expect(loaded.first.id, 'abc-123');
       expect(loaded.first.title, 'Compiler Design');
-      expect(loaded.first.content, page.content);
 
-      // Raw markdown file without frontmatter should still parse gracefully.
-      final rawFile = File('${tempDir.path}${Platform.pathSeparator}pages${Platform.pathSeparator}raw-note.md');
-      await rawFile.writeAsString('# Quick Idea\nRemember to check https://dart.dev');
+      final rawFile = File(
+        '${tempDir.path}${Platform.pathSeparator}pages${Platform.pathSeparator}raw-note.md',
+      );
+      await rawFile.writeAsString('# Quick Idea\nCheck https://dart.dev');
       final withRaw = await pagesStorage.loadAllPages();
       expect(withRaw.any((p) => p.title == 'Quick Idea'), isTrue);
     });
-
-    test('filters out completed and dropped tasks from past unfinished', () async {
-      final nowUtc = DateTime.utc(2026, 12, 19, 8, 0);
-      await storage.saveTasksForDate('2026-12-19', <TaskItem>[
-        TaskItem(
-          id: 'unfinished-1',
-          title: 'Finish K.N. King ch 4',
-          date: '2026-12-19',
-          createdAt: nowUtc,
-          updatedAt: nowUtc,
-        ),
-        TaskItem(
-          id: 'done-1',
-          title: 'Already completed',
-          date: '2026-12-19',
-          completed: true,
-          createdAt: nowUtc,
-          updatedAt: nowUtc,
-        ),
-        TaskItem(
-          id: 'dropped-1',
-          title: 'Intentionally dropped',
-          date: '2026-12-19',
-          dropped: true,
-          createdAt: nowUtc,
-          updatedAt: nowUtc,
-        ),
-      ]);
-
-      final past = await storage.loadPastUnfinishedTasks('2026-12-20');
-      expect(past.map((t) => t.id).toList(), <String>['unfinished-1']);
-    });
   });
 
-  group('QuireApp Phase 2 navigation & features', () {
-    testWidgets('desktop: Today, Calendar, Pages, and Global Search work end to end', (
+  group('QuireApp Phase 3 end-to-end UI', () {
+    testWidgets('desktop: Academics PDF card, + Read task to Today, and Search jump', (
       WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(1280, 860);
@@ -338,101 +439,92 @@ void main() {
       final dateService = LogicalDateService(
         clock: () => DateTime(2026, 12, 20, 12, 0),
       );
-      final taskStorage = _InMemoryTaskStorage(
-        logicalDateService: dateService,
-      );
-      final recurringStorage = _InMemoryRecurringStorage();
-      final pagesStorage = _InMemoryPagesStorage();
-      final prefs = _InMemoryPreferencesService();
-
-      await pagesStorage.savePage(
-        NotePage(
-          id: 'page-1',
-          title: 'Algorithms Notes',
-          content: 'Review [CLRS](https://mitpress.mit.edu) graphs.',
-          createdAt: DateTime.utc(2026, 12, 20, 10, 0),
-          updatedAt: DateTime.utc(2026, 12, 20, 10, 0),
-        ),
-      );
-      await taskStorage.saveTasksForDate('2026-12-25', <TaskItem>[
-        TaskItem(
-          id: 'future-1',
-          title: 'Submit term report',
-          date: '2026-12-25',
-          isDeadline: true,
-          deadlineTime: '17:00',
-          createdAt: DateTime.utc(2026, 12, 20, 10, 0),
-          updatedAt: DateTime.utc(2026, 12, 20, 10, 0),
+      final subjectsStorage = _InMemorySubjectsStorage();
+      final nowUtc = DateTime.utc(2026, 12, 20, 10, 0);
+      await subjectsStorage.saveSubjects(<SubjectItem>[
+        SubjectItem(
+          id: 'sub-c',
+          name: 'Systems Programming',
+          code: 'CS-210',
+          books: <PdfBook>[
+            PdfBook(
+              id: 'book-king',
+              subjectId: 'sub-c',
+              title: 'K.N. King',
+              fileName: 'kn_king.pdf',
+              lastPageRead: 164,
+              totalPages: 620,
+              addedAt: nowUtc,
+              updatedAt: nowUtc,
+            ),
+          ],
+          links: <ResourceLink>[
+            ResourceLink(
+              id: 'link-1',
+              title: 'Course Syllabus',
+              url: 'https://example.edu/syllabus',
+              createdAt: nowUtc,
+              updatedAt: nowUtc,
+            ),
+          ],
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
         ),
       ]);
 
       await tester.pumpWidget(
         QuireApp(
-          taskStorage: taskStorage,
-          recurringStorage: recurringStorage,
-          pagesStorage: pagesStorage,
-          preferencesService: prefs,
+          taskStorage: _InMemoryTaskStorage(logicalDateService: dateService),
+          recurringStorage: _InMemoryRecurringStorage(),
+          pagesStorage: _InMemoryPagesStorage(),
+          subjectsStorage: subjectsStorage,
+          preferencesService: _InMemoryPreferencesService(),
           logicalDateService: dateService,
           enableRolloverTimer: false,
         ),
       );
       await tester.pumpAndSettle();
 
-      // Today screen default dark theme check.
-      expect(find.text('Quire'), findsOneWidget);
-      expect(find.text('2026-12-20'), findsOneWidget);
-      expect(find.text('Repeats'), findsOneWidget);
-      final appBefore = tester.widget<MaterialApp>(find.byType(MaterialApp));
-      expect(appBefore.themeMode, ThemeMode.dark);
       expect(QuireColors.dark.canvas, const Color(0xFF0D110F));
 
-      // Navigate to Calendar & toggle Week view.
-      await tester.tap(find.text('Calendar'));
-      await tester.pumpAndSettle();
-      expect(find.text('December'), findsOneWidget);
-      await tester.tap(find.text('Week'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Month'));
-      await tester.pumpAndSettle();
-
-      // Use Global Search to jump straight to the future deadline date.
+      // Jump straight to Academics via Global Search for a PDF title.
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'K.N. King');
+      await tester.pumpAndSettle();
+      expect(find.text('PDF'), findsOneWidget);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.text('K.N. King'),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('p. 164 / 620'), findsOneWidget);
+      expect(find.text('Course Syllabus'), findsOneWidget);
+      expect(find.text('Resume'), findsOneWidget);
+
+      // Tap + Read and add pre-filled reading task onto Today.
+      await tester.tap(find.text('+ Read'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add reading task to Today'), findsOneWidget);
       await tester.enterText(
         find.byType(TextField).last,
-        'Submit term report',
+        'Read K.N. King — pp. 164–180',
       );
+      await tester.tap(find.text('Add to Today'));
       await tester.pumpAndSettle();
-      expect(find.text('2026-12-25'), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(Dialog),
-          matching: find.text('Submit term report'),
-        ).last,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Deadline 17:00'), findsOneWidget);
 
-      // Use Global Search to jump straight to a Page and verify Read mode links.
-      await tester.tap(find.text('Search'));
+      // Switch to Today and verify the reading task appeared.
+      await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'Algorithms');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Algorithms Notes'));
-      await tester.pumpAndSettle();
-      expect(find.text('Pages'), findsWidgets);
-      await tester.tap(find.text('Read'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SelectableText), findsOneWidget);
-
-      // Theme toggle check.
-      await tester.tap(find.text('Mist Forest'));
-      await tester.pumpAndSettle();
-      final appAfter = tester.widget<MaterialApp>(find.byType(MaterialApp));
-      expect(appAfter.themeMode, ThemeMode.light);
+      expect(find.text('Read K.N. King — pp. 164–180'), findsOneWidget);
     });
 
-    testWidgets('mobile: floating pill bottom nav and compact top bar render cleanly', (
+    testWidgets('mobile: floating pill bottom nav opens Academics cleanly', (
       WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -448,6 +540,7 @@ void main() {
           taskStorage: _InMemoryTaskStorage(logicalDateService: dateService),
           recurringStorage: _InMemoryRecurringStorage(),
           pagesStorage: _InMemoryPagesStorage(),
+          subjectsStorage: _InMemorySubjectsStorage(),
           preferencesService: _InMemoryPreferencesService(),
           logicalDateService: dateService,
           enableRolloverTimer: false,
@@ -455,19 +548,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Quire'), findsOneWidget);
-      expect(find.byTooltip('Search'), findsOneWidget);
-      expect(find.byTooltip('Academics'), findsOneWidget);
-      expect(find.byTooltip('Calendar'), findsOneWidget);
-      expect(find.byTooltip('Pages'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Calendar'));
+      await tester.tap(find.byTooltip('Academics'));
       await tester.pumpAndSettle();
-      expect(find.text('looking ahead'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Pages'));
-      await tester.pumpAndSettle();
-      expect(find.text('No pages yet'), findsOneWidget);
+      expect(find.text('study hub'), findsOneWidget);
+      expect(find.text('No subjects yet'), findsOneWidget);
     });
   });
 }

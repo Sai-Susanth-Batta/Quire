@@ -11,9 +11,9 @@ import '../widgets/floating_pill_nav.dart';
 import '../widgets/global_search_dialog.dart';
 import '../widgets/sidebar_nav.dart';
 import '../widgets/sync_status_button.dart';
+import 'academics_screen.dart';
 import 'calendar_screen.dart';
 import 'pages_screen.dart';
-import 'placeholder_screen.dart';
 import 'today_screen.dart';
 
 /// Responsive shell switching between a slim desktop sidebar (`width >= 800px`)
@@ -26,18 +26,7 @@ class AppShell extends StatelessWidget {
   Widget _screenForTab(QuireTab tab) {
     return switch (tab) {
       QuireTab.today => const TodayScreen(),
-      QuireTab.academics => const PlaceholderScreen(
-        tab: QuireTab.academics,
-        phaseLabel: 'Phase 3',
-        description:
-            'Your calm study hub for subjects, textbook PDFs with auto-saved reading progress, quick "+ Read" tasks, and course resource links.',
-        highlights: <String>[
-          'Subject Archive & Safe Trash',
-          'Auto-Bookmarking PDF Viewer',
-          '+ Read Tasks',
-          'Resource Links',
-        ],
-      ),
+      QuireTab.academics => const AcademicsScreen(),
       QuireTab.calendar => const CalendarScreen(),
       QuireTab.pages => const PagesScreen(),
     };
@@ -45,9 +34,9 @@ class AppShell extends StatelessWidget {
 
   double _maxWidthForTab(QuireTab tab) {
     return switch (tab) {
-      QuireTab.pages => 1020,
+      QuireTab.pages || QuireTab.academics => 1040,
       QuireTab.calendar => 840,
-      QuireTab.today || QuireTab.academics => 780,
+      QuireTab.today => 780,
     };
   }
 

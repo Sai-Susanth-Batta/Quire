@@ -16,6 +16,8 @@ class SearchResult {
     required this.title,
     required this.subtitle,
     this.dateKey,
+    this.subjectId,
+    this.badge,
     this.completed = false,
     this.isDeadline = false,
   });
@@ -27,6 +29,14 @@ class SearchResult {
 
   /// Populated for task hits so tapping navigates straight to that date.
   final String? dateKey;
+
+  /// Populated for Academics hits (subjects, PDFs, resource links) so tapping
+  /// jumps straight to that subject.
+  final String? subjectId;
+
+  /// Optional monospace/short pill label (e.g. `PDF`, `Link`, `Subject`).
+  final String? badge;
+
   final bool completed;
   final bool isDeadline;
 }

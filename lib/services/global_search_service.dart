@@ -1,9 +1,10 @@
 import '../models/note_page.dart';
 import '../models/search_result.dart';
+import '../models/subject_item.dart';
 import '../models/task_item.dart';
 
-/// Stateless global search across Pages, all-date Tasks, and future Academics
-/// items (Phase 3 placeholder hook).
+/// Stateless global search across Pages, all-date Tasks, and Academics
+/// (Subject names, textbook PDF titles, and syllabus/resource links).
 class GlobalSearchService {
   const GlobalSearchService();
 
@@ -11,14 +12,14 @@ class GlobalSearchService {
     required String rawQuery,
     required List<NotePage> pages,
     required List<TaskItem> tasks,
-    List<SearchResult> academicsItems = const <SearchResult>[],
+    List<SubjectItem> subjects = const <SubjectItem>[],
   }) {
     final query = rawQuery.trim().toLowerCase();
     final results = <SearchResult>[];
+    final visibleSubjects = subjects.where((s) => !s.trashed).toList();
 
     if (query.isEmpty) {
-      // Show recent pages and upcoming/active tasks as quick-jump suggestions.
-      for (final page in pages.take(6)) {
+      for (final page in pages.take(5)) {
         results.add(
           SearchResult(
             kind: SearchResultKind.page,
@@ -29,9 +30,22 @@ class GlobalSearchService {
         );
       }
 
+      for (final subject in visibleSubjects.take(5)) {
+        results.add(
+          SearchResult(
+            kind: SearchResultKind.academics,
+            id: subject.id,
+            subjectId: subject.id,
+            badge: subject.archived ? 'Archived' : 'Subject',
+            title: subject.name,
+            subtitle: _subjectSubtitle(subject),
+          ),
+        );
+      }
+
       final recentTasks = tasks.where((t) => !t.dropped).toList()
         ..sort((a, b) => b.date.compareTo(a.date));
-      for (final task in recentTasks.take(6)) {
+      for (final task in recentTasks.take(5)) {
         results.add(
           SearchResult(
             kind: SearchResultKind.task,
@@ -63,6 +77,56 @@ class GlobalSearchService {
       );
     }
 
+    for (final subject in visibleSubjects) {
+      final nameMatch = subject.name.toLowerCase().contains(query);
+      final codeMatch = subject.code.toLowerCase().contains(query);
+      final descMatch = subject.description.toLowerCase().contains(query);
+      if (nameMatch || codeMatch || descMatch) {
+        results.add(
+          SearchResult(
+            kind: SearchResultKind.academics,
+            id: subject.id,
+            subjectId: subject.id,
+            badge: subject.archived ? 'Archived' : 'Subject',
+            title: subject.name,
+            subtitle: _subjectSubtitle(subject),
+          ),
+        );
+      }
+
+      for (final book in subject.books) {
+        final titleMatch = book.title.toLowerCase().contains(query);
+        final fileMatch = book.fileName.toLowerCase().contains(query);
+        if (!titleMatch && !fileMatch) continue;
+        results.add(
+          SearchResult(
+            kind: SearchResultKind.academics,
+            id: book.id,
+            subjectId: subject.id,
+            badge: 'PDF',
+            title: book.title,
+            subtitle: '${subject.name} · ${book.pageIndicator}',
+          ),
+        );
+      }
+
+      for (final link in subject.links) {
+        final titleMatch = link.title.toLowerCase().contains(query);
+        final urlMatch = link.url.toLowerCase().contains(query);
+        if (!titleMatch && !urlMatch) continue;
+        results.add(
+          SearchResult(
+            kind: SearchResultKind.academics,
+            id: link.id,
+            subjectId: subject.id,
+            badge: 'Link',
+            title: link.title,
+            subtitle: '${subject.name} · ${link.url}',
+          ),
+        );
+      }
+    }
+
     final matchedTasks = <TaskItem>[];
     for (final task in tasks) {
       final titleMatch = task.title.toLowerCase().contains(query);
@@ -89,14 +153,15 @@ class GlobalSearchService {
       );
     }
 
-    for (final item in academicsItems) {
-      if (item.title.toLowerCase().contains(query) ||
-          item.subtitle.toLowerCase().contains(query)) {
-        results.add(item);
-      }
-    }
-
     return results;
+  }
+
+  String _subjectSubtitle(SubjectItem subject) {
+    final parts = <String>[];
+    if (subject.code.isNotEmpty) parts.add(subject.code);
+    parts.add('${subject.books.length} PDF${subject.books.length == 1 ? '' : 's'}');
+    parts.add('${subject.links.length} link${subject.links.length == 1 ? '' : 's'}');
+    return parts.join(' · ');
   }
 
   String _taskSubtitle(TaskItem task) {

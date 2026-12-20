@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/search_result.dart';
 import '../models/task_item.dart';
+import '../providers/academics_provider.dart';
 import '../providers/calendar_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/pages_provider.dart';
@@ -13,7 +14,8 @@ import '../theme/quire_colors.dart';
 import '../theme/quire_theme.dart';
 
 /// Opens the live Global Search modal (desktop dialog or mobile bottom sheet)
-/// searching across Pages, Tasks (all dates), and future Academics items.
+/// searching across Pages, Tasks (all dates), and Academics (Subjects, PDFs,
+/// and Syllabus/Resource links).
 Future<void> showGlobalSearchDialog(
   BuildContext context, {
   required LocalTaskStorage taskStorage,
@@ -100,6 +102,7 @@ class _GlobalSearchContentState extends State<_GlobalSearchContent> {
     final pages = context.read<PagesProvider>();
     final calendar = context.read<CalendarProvider>();
     final today = context.read<TodayTasksProvider>();
+    final academics = context.read<AcademicsProvider>();
 
     Navigator.of(context).pop();
 
@@ -117,6 +120,10 @@ class _GlobalSearchContentState extends State<_GlobalSearchContent> {
         }
       case SearchResultKind.academics:
         nav.selectTab(QuireTab.academics);
+        final subjectId = result.subjectId;
+        if (subjectId != null && subjectId.isNotEmpty) {
+          academics.selectSubject(subjectId, openDetail: true);
+        }
     }
   }
 
@@ -125,11 +132,13 @@ class _GlobalSearchContentState extends State<_GlobalSearchContent> {
     final colors = QuireColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final pages = context.watch<PagesProvider>().pages;
+    final subjects = context.watch<AcademicsProvider>().allVisibleSubjects;
 
     final allResults = _searchService.search(
       rawQuery: _queryController.text,
       pages: pages,
       tasks: _allTasks,
+      subjects: subjects,
     );
     final filtered = allResults.where((r) {
       return switch (_filter) {
@@ -141,7 +150,7 @@ class _GlobalSearchContentState extends State<_GlobalSearchContent> {
     }).toList();
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 540, maxHeight: 580),
+      constraints: const BoxConstraints(maxWidth: 560, maxHeight: 580),
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, widget.showHandle ? 12 : 20, 20, 18),
         child: Column(
@@ -172,7 +181,7 @@ class _GlobalSearchContentState extends State<_GlobalSearchContent> {
                       color: colors.textPrimary,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Search pages, tasks, or dates…',
+                      hintText: 'Search pages, tasks, PDFs, or links…',
                       prefixIcon: Icon(
                         Icons.search_rounded,
                         size: 20,
@@ -250,70 +259,31 @@ class _GlobalSearchContentState extends State<_GlobalSearchContent> {
                 ),
               ),
             Flexible(
-              child: _filter == _SearchFilter.academics
-                  ? _buildAcademicsPlaceholder(context)
-                  : (filtered.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 28),
-                            child: Text(
-                              _queryController.text.trim().isEmpty
-                                  ? 'No pages or tasks yet.'
-                                  : 'No matches for “${_queryController.text.trim()}”.',
-                              textAlign: TextAlign.center,
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: colors.textMuted,
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (context, index) => _ResultRow(
-                              result: filtered[index],
-                              onTap: () => _openResult(filtered[index]),
-                            ),
-                          )),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Subjects, PDFs & syllabus links join search in Phase 3.',
-              textAlign: TextAlign.center,
-              style: textTheme.labelMedium?.copyWith(
-                fontSize: 11,
-                color: colors.textMuted.withValues(alpha: 0.75),
-              ),
+              child: filtered.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Text(
+                        _queryController.text.trim().isEmpty
+                            ? 'No pages, subjects, or tasks yet.'
+                            : 'No matches for “${_queryController.text.trim()}”.',
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                      itemBuilder: (context, index) => _ResultRow(
+                        result: filtered[index],
+                        onTap: () => _openResult(filtered[index]),
+                      ),
+                    ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildAcademicsPlaceholder(BuildContext context) {
-    final colors = QuireColors.of(context);
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(QuireRadius.cardCompact),
-        border: Border.all(color: colors.border),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.menu_book_outlined, size: 19, color: colors.textMuted),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Academics search (subjects, textbook PDFs, and resource links) is queued for Phase 3.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colors.textMuted,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -369,11 +339,26 @@ class _ResultRow extends StatelessWidget {
   final SearchResult result;
   final VoidCallback onTap;
 
+  IconData _iconFor(SearchResult result) {
+    if (result.kind == SearchResultKind.page) return Icons.article_outlined;
+    if (result.kind == SearchResultKind.academics) {
+      return switch (result.badge) {
+        'PDF' => Icons.picture_as_pdf_outlined,
+        'Link' => Icons.link_rounded,
+        _ => Icons.menu_book_outlined,
+      };
+    }
+    return result.isDeadline
+        ? Icons.flag_outlined
+        : Icons.check_circle_outline_rounded;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = QuireColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final isPage = result.kind == SearchResultKind.page;
+    final isAcademics = result.kind == SearchResultKind.academics;
 
     return Material(
       color: colors.surface,
@@ -395,19 +380,19 @@ class _ResultRow extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: result.isDeadline
                       ? colors.warningSoft
-                      : (isPage ? colors.accentSoft : colors.elevated),
+                      : (isPage || isAcademics
+                            ? colors.accentSoft
+                            : colors.elevated),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
-                  isPage
-                      ? Icons.article_outlined
-                      : (result.isDeadline
-                            ? Icons.flag_outlined
-                            : Icons.check_circle_outline_rounded),
+                  _iconFor(result),
                   size: 16.5,
                   color: result.isDeadline
                       ? colors.warning
-                      : (isPage ? colors.accent : colors.textMuted),
+                      : (isPage || isAcademics
+                            ? colors.accent
+                            : colors.textMuted),
                 ),
               ),
               const SizedBox(width: 11),
@@ -446,7 +431,27 @@ class _ResultRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (result.dateKey != null) ...[
+              if (result.badge != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.elevated,
+                    borderRadius: BorderRadius.circular(QuireRadius.pill),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Text(
+                    result.badge!,
+                    style: QuireTypography.mono(
+                      color: colors.textMuted,
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              ] else if (result.dateKey != null) ...[
                 const SizedBox(width: 8),
                 Text(
                   result.dateKey!,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'providers/academics_provider.dart';
 import 'providers/calendar_provider.dart';
 import 'providers/navigation_provider.dart';
 import 'providers/pages_provider.dart';
@@ -11,6 +12,7 @@ import 'screens/app_shell.dart';
 import 'services/local_pages_storage.dart';
 import 'services/local_preferences_service.dart';
 import 'services/local_recurring_storage.dart';
+import 'services/local_subjects_storage.dart';
 import 'services/local_task_storage.dart';
 import 'services/logical_date_service.dart';
 import 'theme/quire_theme.dart';
@@ -20,7 +22,7 @@ void main() {
   runApp(const QuireApp());
 }
 
-/// Root widget wiring Phase 1 & Phase 2 providers, Obsidian Sage / Mist Forest
+/// Root widget wiring Phase 1, 2 & 3 providers, Obsidian Sage / Mist Forest
 /// themes, recurring task auto-population, and 4:00 AM rollover checks.
 class QuireApp extends StatefulWidget {
   const QuireApp({
@@ -28,6 +30,7 @@ class QuireApp extends StatefulWidget {
     this.taskStorage,
     this.recurringStorage,
     this.pagesStorage,
+    this.subjectsStorage,
     this.preferencesService,
     this.logicalDateService,
     this.enableRolloverTimer = true,
@@ -36,6 +39,7 @@ class QuireApp extends StatefulWidget {
   final LocalTaskStorage? taskStorage;
   final LocalRecurringStorage? recurringStorage;
   final LocalPagesStorage? pagesStorage;
+  final LocalSubjectsStorage? subjectsStorage;
   final LocalPreferencesService? preferencesService;
   final LogicalDateService? logicalDateService;
   final bool enableRolloverTimer;
@@ -49,6 +53,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
   late final LocalTaskStorage _taskStorage;
   late final LocalRecurringStorage _recurringStorage;
   late final LocalPagesStorage _pagesStorage;
+  late final LocalSubjectsStorage _subjectsStorage;
   late final LocalPreferencesService _prefsService;
 
   late final ThemeProvider _themeProvider;
@@ -57,6 +62,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
   late final TodayTasksProvider _todayProvider;
   late final CalendarProvider _calendarProvider;
   late final PagesProvider _pagesProvider;
+  late final AcademicsProvider _academicsProvider;
 
   @override
   void initState() {
@@ -69,6 +75,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
         LocalTaskStorage(logicalDateService: _dateService);
     _recurringStorage = widget.recurringStorage ?? LocalRecurringStorage();
     _pagesStorage = widget.pagesStorage ?? LocalPagesStorage();
+    _subjectsStorage = widget.subjectsStorage ?? LocalSubjectsStorage();
     _prefsService = widget.preferencesService ?? LocalPreferencesService();
 
     _themeProvider = ThemeProvider(preferencesService: _prefsService);
@@ -88,6 +95,10 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
     );
     _pagesProvider = PagesProvider(
       storage: _pagesStorage,
+      clock: _dateService.now,
+    );
+    _academicsProvider = AcademicsProvider(
+      storage: _subjectsStorage,
       clock: _dateService.now,
     );
 
@@ -115,6 +126,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
       _todayProvider.initialize(initialRules: _recurringProvider.rules),
       _calendarProvider.initialize(),
       _pagesProvider.initialize(),
+      _academicsProvider.initialize(),
     ]);
   }
 
@@ -139,6 +151,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
     _todayProvider.dispose();
     _calendarProvider.dispose();
     _pagesProvider.dispose();
+    _academicsProvider.dispose();
     super.dispose();
   }
 
@@ -159,6 +172,9 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
           value: _calendarProvider,
         ),
         ChangeNotifierProvider<PagesProvider>.value(value: _pagesProvider),
+        ChangeNotifierProvider<AcademicsProvider>.value(
+          value: _academicsProvider,
+        ),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) => MaterialApp(
