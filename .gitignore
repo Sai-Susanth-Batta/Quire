@@ -32,6 +32,9 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+*.env
+android/key.properties
+*.jks
 
 # Symbolication related
 app.*.symbols
@@ -46,3 +49,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local OAuth / secrets config
+config/*.local.json
+oauth_credentials.json
+*.local.env

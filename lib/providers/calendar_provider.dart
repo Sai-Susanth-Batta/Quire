@@ -124,6 +124,7 @@ class CalendarProvider extends ChangeNotifier {
     String description = '',
     bool isDeadline = false,
     String? deadlineTime,
+    String? reminderTime,
     String? recurringRuleId,
   }) async {
     final title = rawTitle.trim();
@@ -137,6 +138,7 @@ class CalendarProvider extends ChangeNotifier {
       date: _selectedDateKey,
       isDeadline: isDeadline,
       deadlineTime: isDeadline ? deadlineTime : null,
+      reminderTime: reminderTime,
       recurringRuleId: recurringRuleId,
       createdAt: nowUtc,
       updatedAt: nowUtc,
@@ -165,6 +167,7 @@ class CalendarProvider extends ChangeNotifier {
     required String description,
     required bool isDeadline,
     String? deadlineTime,
+    Object? reminderTime = _keepRule,
     Object? recurringRuleId = _keepRule,
   }) async {
     final trimmed = title.trim();
@@ -179,6 +182,9 @@ class CalendarProvider extends ChangeNotifier {
       description: description.trim(),
       isDeadline: isDeadline,
       deadlineTime: isDeadline ? deadlineTime : null,
+      reminderTime: identical(reminderTime, _keepRule)
+          ? original.reminderTime
+          : reminderTime as String?,
       recurringRuleId: identical(recurringRuleId, _keepRule)
           ? original.recurringRuleId
           : recurringRuleId as String?,

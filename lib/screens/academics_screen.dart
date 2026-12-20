@@ -7,6 +7,7 @@ import '../models/pdf_book.dart';
 import '../models/resource_link.dart';
 import '../models/subject_item.dart';
 import '../providers/academics_provider.dart';
+import '../providers/sync_provider.dart';
 import '../providers/today_tasks_provider.dart';
 import '../theme/quire_colors.dart';
 import '../theme/quire_theme.dart';
@@ -64,7 +65,8 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
         title: const Text('Move subject to Trash?'),
         content: Text(
           '“${subject.name}” will be removed from Academics and marked as trashed. '
-          'Its PDF folder stays intact locally for safe recovery and Google Drive Trash in Phase 4.',
+          'Its local folder stays intact, and when Google Drive sync is enabled its '
+          'remote folder is moved to Google Drive Trash (never permanently deleted).',
         ),
         actions: [
           TextButton(
@@ -84,6 +86,8 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
     );
     if (confirmed == true) {
       await provider.trashSubject(subject.id);
+      if (!mounted) return;
+      await context.read<SyncProvider>().trashRemoteSubject(subject.id);
       if (!mounted) return;
       _showToast('Moved “${subject.name}” to Trash');
     }

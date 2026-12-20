@@ -112,6 +112,7 @@ class CalendarScreen extends StatelessWidget {
           description: result.description,
           isDeadline: result.isDeadline,
           deadlineTime: result.deadlineTime,
+          reminderTime: result.reminderTime,
           recurringRuleId: nextRuleId,
         );
       },
@@ -402,6 +403,7 @@ class CalendarScreen extends StatelessWidget {
                   payload.title,
                   isDeadline: payload.isDeadline,
                   deadlineTime: payload.deadlineTime,
+                  reminderTime: payload.reminderTime,
                   recurringRuleId: ruleId,
                 );
               },

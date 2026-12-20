@@ -20,6 +20,9 @@ class AcademicsProvider extends ChangeNotifier {
        _uuid = uuid ?? const Uuid(),
        _clock = clock ?? DateTime.now;
 
+  /// Optional callback fired after subjects metadata persists to disk.
+  VoidCallback? onDataChanged;
+
   final LocalSubjectsStorage _storage;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -470,6 +473,7 @@ class AcademicsProvider extends ChangeNotifier {
       _subjects = next;
       _errorMessage = null;
       _notifySafely();
+      onDataChanged?.call();
       return true;
     } on Object catch (error) {
       _errorMessage = 'Could not save subjects: $error';

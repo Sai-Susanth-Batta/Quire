@@ -112,6 +112,7 @@ class TodayTasksProvider extends ChangeNotifier {
     String description = '',
     bool isDeadline = false,
     String? deadlineTime,
+    String? reminderTime,
     String? recurringRuleId,
   }) async {
     final title = rawTitle.trim();
@@ -125,6 +126,7 @@ class TodayTasksProvider extends ChangeNotifier {
       date: _activeDateKey,
       isDeadline: isDeadline,
       deadlineTime: isDeadline ? deadlineTime : null,
+      reminderTime: reminderTime,
       recurringRuleId: recurringRuleId,
       createdAt: nowUtc,
       updatedAt: nowUtc,
@@ -156,6 +158,7 @@ class TodayTasksProvider extends ChangeNotifier {
     required String description,
     bool? isDeadline,
     Object? deadlineTime = _keepField,
+    Object? reminderTime = _keepField,
     Object? recurringRuleId = _keepField,
   }) async {
     final trimmedTitle = title.trim();
@@ -165,6 +168,9 @@ class TodayTasksProvider extends ChangeNotifier {
     final nextDeadlineTime = identical(deadlineTime, _keepField)
         ? (nextIsDeadline ? original.deadlineTime : null)
         : (nextIsDeadline ? deadlineTime as String? : null);
+    final nextReminderTime = identical(reminderTime, _keepField)
+        ? original.reminderTime
+        : reminderTime as String?;
     final nextRuleId = identical(recurringRuleId, _keepField)
         ? original.recurringRuleId
         : recurringRuleId as String?;
@@ -175,6 +181,7 @@ class TodayTasksProvider extends ChangeNotifier {
       description: description.trim(),
       isDeadline: nextIsDeadline,
       deadlineTime: nextDeadlineTime,
+      reminderTime: nextReminderTime,
       recurringRuleId: nextRuleId,
       updatedAt: nowUtc,
     );

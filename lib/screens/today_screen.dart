@@ -42,8 +42,8 @@ class TodayScreen extends StatelessWidget {
         }
         return;
       }
-      if (rule != null && payload.isDeadline) {
-        // Patch the newly populated task with deadline metadata, if present.
+      if (rule != null && (payload.isDeadline || payload.reminderTime != null)) {
+        // Patch the newly populated task with deadline/reminder metadata.
         await Future<void>.delayed(Duration.zero);
         final match = today.todayTasks
             .where((t) => t.recurringRuleId == rule.id)
@@ -53,8 +53,9 @@ class TodayScreen extends StatelessWidget {
             match,
             title: match.title,
             description: match.description,
-            isDeadline: true,
+            isDeadline: payload.isDeadline,
             deadlineTime: payload.deadlineTime,
+            reminderTime: payload.reminderTime,
           );
           if (context.mounted) {
             _showFeedback(context, 'Added · repeats ${rule.humanLabel}');
@@ -68,6 +69,7 @@ class TodayScreen extends StatelessWidget {
       payload.title,
       isDeadline: payload.isDeadline,
       deadlineTime: payload.deadlineTime,
+      reminderTime: payload.reminderTime,
       recurringRuleId: linkedRuleId,
     );
   }
@@ -168,6 +170,7 @@ class TodayScreen extends StatelessWidget {
               description: result.description,
               isDeadline: result.isDeadline,
               deadlineTime: result.deadlineTime,
+              reminderTime: result.reminderTime,
               recurringRuleId: nextRuleId,
             );
             return;
@@ -180,6 +183,7 @@ class TodayScreen extends StatelessWidget {
           description: result.description,
           isDeadline: result.isDeadline,
           deadlineTime: result.deadlineTime,
+          reminderTime: result.reminderTime,
           recurringRuleId: nextRuleId,
         );
       },

@@ -14,6 +14,7 @@ class TaskDetailSaveResult {
     required this.description,
     required this.isDeadline,
     required this.deadlineTime,
+    this.reminderTime,
     this.newRecurrenceFrequency,
     this.newRecurrenceWeekdays = const <int>[],
     this.updateExistingRule = false,
@@ -24,6 +25,7 @@ class TaskDetailSaveResult {
   final String description;
   final bool isDeadline;
   final String? deadlineTime;
+  final String? reminderTime;
   final RecurrenceFrequency? newRecurrenceFrequency;
   final List<int> newRecurrenceWeekdays;
   final bool updateExistingRule;
@@ -122,6 +124,7 @@ class _TaskDetailContentState extends State<_TaskDetailContent> {
   late bool _completed;
   late bool _isDeadline;
   String? _deadlineTime;
+  String? _reminderTime;
 
   bool _recurrenceExpanded = false;
   bool _deleteRule = false;
@@ -139,6 +142,7 @@ class _TaskDetailContentState extends State<_TaskDetailContent> {
     _completed = widget.task.completed;
     _isDeadline = widget.task.isDeadline;
     _deadlineTime = widget.task.deadlineTime;
+    _reminderTime = widget.task.reminderTime;
 
     final existing = widget.linkedRule;
     if (existing != null) {
@@ -178,6 +182,25 @@ class _TaskDetailContentState extends State<_TaskDetailContent> {
     setState(() => _deadlineTime = '$hh:$mm');
   }
 
+  Future<void> _pickReminderTime() async {
+    TimeOfDay initial = const TimeOfDay(hour: 9, minute: 0);
+    final raw = _reminderTime;
+    if (raw != null && raw.contains(':')) {
+      final parts = raw.split(':');
+      final h = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (h != null && m != null) {
+        initial = TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59));
+      }
+    }
+
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked == null || !mounted) return;
+    final hh = picked.hour.toString().padLeft(2, '0');
+    final mm = picked.minute.toString().padLeft(2, '0');
+    setState(() => _reminderTime = '$hh:$mm');
+  }
+
   Future<void> _save() async {
     final title = _titleController.text.trim();
     if (title.isEmpty || _saving) return;
@@ -191,6 +214,7 @@ class _TaskDetailContentState extends State<_TaskDetailContent> {
           description: _descriptionController.text,
           isDeadline: _isDeadline,
           deadlineTime: _isDeadline ? _deadlineTime : null,
+          reminderTime: _reminderTime,
           deleteExistingRule: hasExisting && _deleteRule,
           updateExistingRule: hasExisting && !_deleteRule && _recurrenceExpanded,
           newRecurrenceFrequency: _recurrenceExpanded && !_deleteRule
@@ -437,6 +461,43 @@ class _TaskDetailContentState extends State<_TaskDetailContent> {
                           tooltip: 'Clear time',
                           visualDensity: VisualDensity.compact,
                           onPressed: () => setState(() => _deadlineTime = null),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ActionChip(
+                        avatar: Icon(
+                          Icons.notifications_outlined,
+                          size: 15,
+                          color: _reminderTime != null
+                              ? colors.accent
+                              : colors.textMuted,
+                        ),
+                        label: Text(_reminderTime ?? 'Remind me'),
+                        backgroundColor: _reminderTime != null
+                            ? colors.accentSoft
+                            : colors.elevated,
+                        side: BorderSide(
+                          color: _reminderTime != null
+                              ? colors.accent.withValues(alpha: 0.35)
+                              : colors.border,
+                        ),
+                        shape: const StadiumBorder(),
+                        labelStyle: _reminderTime != null
+                            ? QuireTypography.mono(
+                                color: colors.accent,
+                                fontSize: 11.5,
+                              )
+                            : textTheme.labelMedium,
+                        onPressed: _pickReminderTime,
+                      ),
+                      if (_reminderTime != null)
+                        IconButton(
+                          tooltip: 'Clear reminder',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => setState(() => _reminderTime = null),
                           icon: Icon(
                             Icons.close_rounded,
                             size: 16,

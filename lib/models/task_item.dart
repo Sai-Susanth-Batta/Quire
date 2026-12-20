@@ -12,6 +12,7 @@ class TaskItem {
     this.dropped = false,
     this.isDeadline = false,
     this.deadlineTime,
+    this.reminderTime,
     this.recurringRuleId,
     required this.createdAt,
     required this.updatedAt,
@@ -28,19 +29,21 @@ class TaskItem {
   /// Marks an overdue task as intentionally dismissed while preserving history.
   final bool dropped;
 
-  /// Marks a task as a deadline for distinct Calendar dot display (and future
-  /// Phase 4 notifications).
+  /// Marks a task as a deadline for distinct Calendar dot display and alerts.
   final bool isDeadline;
 
   /// Optional local time string (`HH:mm`) when [isDeadline] is enabled.
   final String? deadlineTime;
+
+  /// Optional local reminder time (`HH:mm`) scheduled via local notifications.
+  final String? reminderTime;
 
   /// Optional link to a [RecurringRule.id] when auto-populated by recurrence.
   final String? recurringRuleId;
 
   final DateTime createdAt;
 
-  /// UTC timestamp prepared for Phase 4 Last-Saved-Wins Drive sync.
+  /// UTC timestamp prepared for Last-Saved-Wins Drive sync.
   final DateTime updatedAt;
 
   TaskItem copyWith({
@@ -52,6 +55,7 @@ class TaskItem {
     bool? dropped,
     bool? isDeadline,
     Object? deadlineTime = _sentinel,
+    Object? reminderTime = _sentinel,
     Object? recurringRuleId = _sentinel,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -67,6 +71,9 @@ class TaskItem {
       deadlineTime: identical(deadlineTime, _sentinel)
           ? this.deadlineTime
           : deadlineTime as String?,
+      reminderTime: identical(reminderTime, _sentinel)
+          ? this.reminderTime
+          : reminderTime as String?,
       recurringRuleId: identical(recurringRuleId, _sentinel)
           ? this.recurringRuleId
           : recurringRuleId as String?,
@@ -86,6 +93,8 @@ class TaskItem {
       'isDeadline': isDeadline,
       if (deadlineTime != null && deadlineTime!.isNotEmpty)
         'deadlineTime': deadlineTime,
+      if (reminderTime != null && reminderTime!.isNotEmpty)
+        'reminderTime': reminderTime,
       if (recurringRuleId != null && recurringRuleId!.isNotEmpty)
         'recurringRuleId': recurringRuleId,
       'createdAt': createdAt.toUtc().toIso8601String(),
@@ -98,7 +107,8 @@ class TaskItem {
     final fallbackNow = DateTime.now().toUtc();
     final createdAt = _parseDateTime(json['createdAt']) ?? fallbackNow;
     final updatedAt = _parseDateTime(json['updatedAt']) ?? createdAt;
-    final rawTime = json['deadlineTime'];
+    final rawDeadlineTime = json['deadlineTime'];
+    final rawReminderTime = json['reminderTime'];
     final rawRuleId = json['recurringRuleId'];
     return TaskItem(
       id: (json['id'] as String?) ?? '',
@@ -108,9 +118,15 @@ class TaskItem {
       completed: (json['completed'] as bool?) ?? false,
       dropped: (json['dropped'] as bool?) ?? false,
       isDeadline: (json['isDeadline'] as bool?) ?? false,
-      deadlineTime: rawTime is String && rawTime.isNotEmpty ? rawTime : null,
-      recurringRuleId:
-          rawRuleId is String && rawRuleId.isNotEmpty ? rawRuleId : null,
+      deadlineTime: rawDeadlineTime is String && rawDeadlineTime.isNotEmpty
+          ? rawDeadlineTime
+          : null,
+      reminderTime: rawReminderTime is String && rawReminderTime.isNotEmpty
+          ? rawReminderTime
+          : null,
+      recurringRuleId: rawRuleId is String && rawRuleId.isNotEmpty
+          ? rawRuleId
+          : null,
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),
     );
@@ -135,6 +151,7 @@ class TaskItem {
         other.dropped == dropped &&
         other.isDeadline == isDeadline &&
         other.deadlineTime == deadlineTime &&
+        other.reminderTime == reminderTime &&
         other.recurringRuleId == recurringRuleId &&
         other.createdAt == createdAt &&
         other.updatedAt == updatedAt;
@@ -150,6 +167,7 @@ class TaskItem {
     dropped,
     isDeadline,
     deadlineTime,
+    reminderTime,
     recurringRuleId,
     createdAt,
     updatedAt,

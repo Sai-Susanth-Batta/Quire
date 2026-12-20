@@ -25,7 +25,10 @@ class TaskCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final hasDescription = task.description.trim().isNotEmpty;
     final isRecurring = task.recurringRuleId != null;
-    final showMetaRow = task.isDeadline || isRecurring || task.dropped;
+    final hasReminder =
+        task.reminderTime != null && task.reminderTime!.isNotEmpty;
+    final showMetaRow =
+        task.isDeadline || isRecurring || hasReminder || task.dropped;
 
     return Material(
       color: task.completed || task.dropped
@@ -103,6 +106,14 @@ class TaskCard extends StatelessWidget {
                               foreground: colors.warning,
                               background: colors.warningSoft,
                               mono: task.deadlineTime != null,
+                            ),
+                          if (hasReminder)
+                            _MetaPill(
+                              icon: Icons.notifications_outlined,
+                              label: task.reminderTime!,
+                              foreground: colors.accent,
+                              background: colors.accentSoft,
+                              mono: true,
                             ),
                           if (isRecurring)
                             _MetaPill(

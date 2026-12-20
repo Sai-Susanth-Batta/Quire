@@ -12,6 +12,7 @@ class QuickAddPayload {
     required this.title,
     this.isDeadline = false,
     this.deadlineTime,
+    this.reminderTime,
     this.recurrenceFrequency,
     this.weekdays = const <int>[],
   });
@@ -19,6 +20,7 @@ class QuickAddPayload {
   final String title;
   final bool isDeadline;
   final String? deadlineTime;
+  final String? reminderTime;
   final RecurrenceFrequency? recurrenceFrequency;
   final List<int> weekdays;
 }
@@ -52,6 +54,7 @@ class _QuickAddBarState extends State<QuickAddBar> {
   bool _isSubmitting = false;
   bool _isDeadline = false;
   String? _deadlineTime;
+  String? _reminderTime;
   bool _showRecurrence = false;
   RecurrenceFrequency _frequency = RecurrenceFrequency.daily;
   late List<int> _weekdays;
@@ -89,6 +92,17 @@ class _QuickAddBarState extends State<QuickAddBar> {
     setState(() => _deadlineTime = '$hh:$mm');
   }
 
+  Future<void> _pickReminderTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 9, minute: 0),
+    );
+    if (picked == null || !mounted) return;
+    final hh = picked.hour.toString().padLeft(2, '0');
+    final mm = picked.minute.toString().padLeft(2, '0');
+    setState(() => _reminderTime = '$hh:$mm');
+  }
+
   Future<void> _submit() async {
     final title = _controller.text.trim();
     if (title.isEmpty || _isSubmitting) return;
@@ -100,6 +114,7 @@ class _QuickAddBarState extends State<QuickAddBar> {
           title: title,
           isDeadline: _isDeadline,
           deadlineTime: _isDeadline ? _deadlineTime : null,
+          reminderTime: _reminderTime,
           recurrenceFrequency: _showRecurrence ? _frequency : null,
           weekdays: _showRecurrence ? List<int>.of(_weekdays) : const <int>[],
         ),
@@ -109,6 +124,7 @@ class _QuickAddBarState extends State<QuickAddBar> {
       setState(() {
         _isDeadline = false;
         _deadlineTime = null;
+        _reminderTime = null;
         _showRecurrence = false;
         _weekdays = <int>[widget.defaultWeekday];
       });
@@ -221,6 +237,18 @@ class _QuickAddBarState extends State<QuickAddBar> {
                       activeSoft: colors.warningSoft,
                       mono: _deadlineTime != null,
                       onTap: _pickDeadlineTime,
+                    ),
+                  if (widget.showDeadlineOption)
+                    _OptionPill(
+                      icon: Icons.notifications_outlined,
+                      label: _reminderTime ?? 'Remind',
+                      active: _reminderTime != null,
+                      activeColor: colors.accent,
+                      activeSoft: colors.accentSoft,
+                      mono: _reminderTime != null,
+                      onTap: _reminderTime != null
+                          ? () => setState(() => _reminderTime = null)
+                          : _pickReminderTime,
                     ),
                   if (widget.showRecurrenceOption)
                     _OptionPill(

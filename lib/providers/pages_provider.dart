@@ -16,6 +16,9 @@ class PagesProvider extends ChangeNotifier {
        _uuid = uuid ?? const Uuid(),
        _clock = clock ?? DateTime.now;
 
+  /// Optional callback fired after a page saves or deletes on disk.
+  VoidCallback? onDataChanged;
+
   final LocalPagesStorage _storage;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -88,6 +91,7 @@ class PagesProvider extends ChangeNotifier {
       _mobileEditorOpen = openEditor;
       _errorMessage = null;
       _notifySafely();
+      onDataChanged?.call();
       return page;
     } on Object catch (error) {
       _errorMessage = 'Could not create page: $error';
@@ -178,6 +182,7 @@ class PagesProvider extends ChangeNotifier {
       }
       _errorMessage = null;
       _notifySafely();
+      onDataChanged?.call();
     } on Object catch (error) {
       _errorMessage = 'Could not delete page: $error';
       _notifySafely();
@@ -196,6 +201,7 @@ class PagesProvider extends ChangeNotifier {
     try {
       await _storage.savePage(page);
       _errorMessage = null;
+      onDataChanged?.call();
     } on Object catch (error) {
       _errorMessage = 'Could not save page: $error';
     } finally {
