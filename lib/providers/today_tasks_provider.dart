@@ -3,18 +3,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/recurring_rule.dart';
 import '../models/task_item.dart';
 import '../services/local_task_storage.dart';
 import '../services/logical_date_service.dart';
 
 /// State controller for the Today screen, 4:00 AM logical day rollover,
-/// and Past Unfinished Tasks management.
+/// recurring task auto-population, and Past Unfinished Tasks management.
 class TodayTasksProvider extends ChangeNotifier {
   TodayTasksProvider({
     LocalTaskStorage? storage,
     LogicalDateService? logicalDateService,
     Uuid? uuid,
     this._enableRolloverTimer = true,
+    this.onTasksChanged,
+    this.onExcludeRecurringDate,
   }) : _logicalDateService = logicalDateService ?? LogicalDateService(),
        _storage =
            storage ??
@@ -28,14 +31,23 @@ class TodayTasksProvider extends ChangeNotifier {
   final Uuid _uuid;
   final bool _enableRolloverTimer;
 
+  /// Fired whenever task files change so Calendar stays synchronized.
+  VoidCallback? onTasksChanged;
+
+  /// Fired when a recurring task instance on Today is explicitly removed so
+  /// it does not re-populate on the next restart.
+  Future<void> Function(String ruleId, String dateKey)? onExcludeRecurringDate;
+
   Timer? _rolloverTimer;
   bool _disposed = false;
   bool _isLoading = true;
   bool _initialized = false;
+  bool _materializing = false;
   String? _errorMessage;
   late String _activeDateKey;
   List<TaskItem> _todayTasks = const <TaskItem>[];
   List<TaskItem> _pastUnfinishedTasks = const <TaskItem>[];
+  List<RecurringRule> _latestRules = const <RecurringRule>[];
 
   String get activeDateKey => _activeDateKey;
   DateTime get activeLogicalDate =>
@@ -54,11 +66,23 @@ class TodayTasksProvider extends ChangeNotifier {
   int get remainingCount =>
       _todayTasks.where((task) => !task.completed).length;
 
-  Future<void> initialize() async {
+  Future<void> initialize({List<RecurringRule>? initialRules}) async {
+    if (initialRules != null) {
+      _latestRules = List<RecurringRule>.of(initialRules);
+    }
     _activeDateKey = _logicalDateService.activeLogicalDateKey();
     await _loadAllForActiveDate();
     _initialized = true;
+    await _materializeMatchingRules();
     _scheduleNextRollover();
+  }
+
+  /// Accepts updated recurring rules and idempotently populates any matching
+  /// rules for the active logical date without creating duplicates.
+  Future<void> syncRecurringRules(List<RecurringRule> rules) async {
+    _latestRules = List<RecurringRule>.of(rules);
+    if (!_initialized || _isLoading) return;
+    await _materializeMatchingRules();
   }
 
   /// Refreshes Today if the system clock crossed a 4:00 AM logical boundary.
@@ -67,11 +91,15 @@ class TodayTasksProvider extends ChangeNotifier {
     if (currentKey != _activeDateKey) {
       _activeDateKey = currentKey;
       await _loadAllForActiveDate();
+      await _materializeMatchingRules();
     }
     _scheduleNextRollover();
   }
 
-  Future<void> refresh() => _loadAllForActiveDate();
+  Future<void> refresh() async {
+    await _loadAllForActiveDate();
+    await _materializeMatchingRules();
+  }
 
   void clearError() {
     if (_errorMessage == null) return;
@@ -79,9 +107,15 @@ class TodayTasksProvider extends ChangeNotifier {
     _notifySafely();
   }
 
-  Future<void> addTask(String rawTitle, {String description = ''}) async {
+  Future<TaskItem?> addTask(
+    String rawTitle, {
+    String description = '',
+    bool isDeadline = false,
+    String? deadlineTime,
+    String? recurringRuleId,
+  }) async {
     final title = rawTitle.trim();
-    if (title.isEmpty) return;
+    if (title.isEmpty) return null;
 
     final nowUtc = _logicalDateService.now().toUtc();
     final task = TaskItem(
@@ -89,12 +123,16 @@ class TodayTasksProvider extends ChangeNotifier {
       title: title,
       description: description.trim(),
       date: _activeDateKey,
+      isDeadline: isDeadline,
+      deadlineTime: isDeadline ? deadlineTime : null,
+      recurringRuleId: recurringRuleId,
       createdAt: nowUtc,
       updatedAt: nowUtc,
     );
 
     final updated = <TaskItem>[..._todayTasks, task];
-    await _persistTodayTasks(updated);
+    final saved = await _persistTodayTasks(updated);
+    return saved ? task : null;
   }
 
   Future<void> toggleTaskCompleted(String taskId) async {
@@ -110,20 +148,34 @@ class TodayTasksProvider extends ChangeNotifier {
     await _persistTodayTasks(updated);
   }
 
-  /// Updates title/description for either a Today task or a past unfinished task.
+  /// Updates title, description, deadline metadata, or recurring rule link
+  /// for either a Today task or a past unfinished task.
   Future<void> updateTask(
     TaskItem original, {
     required String title,
     required String description,
+    bool? isDeadline,
+    Object? deadlineTime = _keepField,
+    Object? recurringRuleId = _keepField,
   }) async {
     final trimmedTitle = title.trim();
     if (trimmedTitle.isEmpty) return;
 
-    final trimmedDescription = description.trim();
+    final nextIsDeadline = isDeadline ?? original.isDeadline;
+    final nextDeadlineTime = identical(deadlineTime, _keepField)
+        ? (nextIsDeadline ? original.deadlineTime : null)
+        : (nextIsDeadline ? deadlineTime as String? : null);
+    final nextRuleId = identical(recurringRuleId, _keepField)
+        ? original.recurringRuleId
+        : recurringRuleId as String?;
+
     final nowUtc = _logicalDateService.now().toUtc();
     final updatedTask = original.copyWith(
       title: trimmedTitle,
-      description: trimmedDescription,
+      description: description.trim(),
+      isDeadline: nextIsDeadline,
+      deadlineTime: nextDeadlineTime,
+      recurringRuleId: nextRuleId,
       updatedAt: nowUtc,
     );
 
@@ -155,6 +207,7 @@ class TodayTasksProvider extends ChangeNotifier {
         _pastUnfinishedTasks = nextPast;
         _errorMessage = null;
         _notifySafely();
+        onTasksChanged?.call();
       }
     } on Object catch (error) {
       _errorMessage = 'Could not save task changes: $error';
@@ -168,8 +221,15 @@ class TodayTasksProvider extends ChangeNotifier {
     final index = _todayTasks.indexWhere((task) => task.id == taskId);
     if (index == -1) return;
 
+    final removed = _todayTasks[index];
     final updated = List<TaskItem>.of(_todayTasks)..removeAt(index);
-    await _persistTodayTasks(updated);
+    final saved = await _persistTodayTasks(updated);
+    if (saved && removed.recurringRuleId != null) {
+      await onExcludeRecurringDate?.call(
+        removed.recurringRuleId!,
+        _activeDateKey,
+      );
+    }
   }
 
   /// Moves a past unfinished task into Today's task file.
@@ -218,6 +278,7 @@ class TodayTasksProvider extends ChangeNotifier {
 
       _errorMessage = null;
       _notifySafely();
+      onTasksChanged?.call();
     } on Object catch (error) {
       _errorMessage = 'Could not reschedule task: $error';
       _notifySafely();
@@ -244,9 +305,49 @@ class TodayTasksProvider extends ChangeNotifier {
           .toList();
       _errorMessage = null;
       _notifySafely();
+      onTasksChanged?.call();
     } on Object catch (error) {
       _errorMessage = 'Could not drop task: $error';
       _notifySafely();
+    }
+  }
+
+  Future<void> _materializeMatchingRules() async {
+    if (_materializing || _disposed || _latestRules.isEmpty) return;
+    _materializing = true;
+    try {
+      final activeDate = _logicalDateService.parseKey(_activeDateKey);
+      final existingRuleIds = _todayTasks
+          .map((t) => t.recurringRuleId)
+          .whereType<String>()
+          .toSet();
+
+      final additions = <TaskItem>[];
+      final nowUtc = _logicalDateService.now().toUtc();
+
+      for (final rule in _latestRules) {
+        if (!rule.matchesDate(activeDate, _activeDateKey)) continue;
+        if (existingRuleIds.contains(rule.id)) continue;
+
+        additions.add(
+          TaskItem(
+            id: _uuid.v4(),
+            title: rule.title,
+            description: rule.description,
+            date: _activeDateKey,
+            recurringRuleId: rule.id,
+            createdAt: nowUtc,
+            updatedAt: nowUtc,
+          ),
+        );
+        existingRuleIds.add(rule.id);
+      }
+
+      if (additions.isNotEmpty) {
+        await _persistTodayTasks(<TaskItem>[..._todayTasks, ...additions]);
+      }
+    } finally {
+      _materializing = false;
     }
   }
 
@@ -270,15 +371,18 @@ class TodayTasksProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistTodayTasks(List<TaskItem> updated) async {
+  Future<bool> _persistTodayTasks(List<TaskItem> updated) async {
     try {
       await _storage.saveTasksForDate(_activeDateKey, updated);
       _todayTasks = updated;
       _errorMessage = null;
       _notifySafely();
+      onTasksChanged?.call();
+      return true;
     } on Object catch (error) {
       _errorMessage = 'Could not save tasks: $error';
       _notifySafely();
+      return false;
     }
   }
 
@@ -305,3 +409,5 @@ class TodayTasksProvider extends ChangeNotifier {
     super.dispose();
   }
 }
+
+const Object _keepField = Object();

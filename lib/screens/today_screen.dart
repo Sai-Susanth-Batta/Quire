@@ -1,19 +1,76 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../models/recurring_rule.dart';
 import '../models/task_item.dart';
+import '../providers/recurring_tasks_provider.dart';
 import '../providers/today_tasks_provider.dart';
 import '../theme/quire_colors.dart';
 import '../theme/quire_theme.dart';
 import '../widgets/past_unfinished_banner.dart';
 import '../widgets/quick_add_bar.dart';
+import '../widgets/recurring_rules_modal.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_detail_modal.dart';
 
 /// Home screen displaying the active 4:00 AM logical day, Past Unfinished Tasks
-/// banner, quick-add input, and checkable task list.
+/// banner, quick-add input (with deadline & recurrence options), and task list.
 class TodayScreen extends StatelessWidget {
   const TodayScreen({super.key});
+
+  Future<void> _handleQuickAdd(
+    BuildContext context,
+    TodayTasksProvider today,
+    RecurringTasksProvider recurring,
+    QuickAddPayload payload,
+  ) async {
+    String? linkedRuleId;
+    if (payload.recurrenceFrequency != null) {
+      final rule = await recurring.createRule(
+        title: payload.title,
+        frequency: payload.recurrenceFrequency!,
+        weekdays: payload.weekdays,
+        startDate: today.activeDateKey,
+      );
+      linkedRuleId = rule?.id;
+      // Creating a rule triggers auto-population into Today via callback;
+      // skip manual addTask when a rule was successfully created so we never
+      // duplicate the task (unless user also marked it as a deadline).
+      if (rule != null && !payload.isDeadline) {
+        if (context.mounted) {
+          _showFeedback(context, 'Added · repeats ${rule.humanLabel}');
+        }
+        return;
+      }
+      if (rule != null && payload.isDeadline) {
+        // Patch the newly populated task with deadline metadata, if present.
+        await Future<void>.delayed(Duration.zero);
+        final match = today.todayTasks
+            .where((t) => t.recurringRuleId == rule.id)
+            .firstOrNull;
+        if (match != null) {
+          await today.updateTask(
+            match,
+            title: match.title,
+            description: match.description,
+            isDeadline: true,
+            deadlineTime: payload.deadlineTime,
+          );
+          if (context.mounted) {
+            _showFeedback(context, 'Added · repeats ${rule.humanLabel}');
+          }
+          return;
+        }
+      }
+    }
+
+    await today.addTask(
+      payload.title,
+      isDeadline: payload.isDeadline,
+      deadlineTime: payload.deadlineTime,
+      recurringRuleId: linkedRuleId,
+    );
+  }
 
   Future<void> _handlePickDate(
     BuildContext context,
@@ -59,23 +116,75 @@ class TodayScreen extends StatelessWidget {
 
   Future<void> _openTaskModal(
     BuildContext context,
-    TodayTasksProvider provider,
+    TodayTasksProvider today,
+    RecurringTasksProvider recurring,
     TaskItem task, {
     required bool isActiveDay,
   }) {
+    final existingRule = recurring.ruleById(task.recurringRuleId);
+    final taskDate = today.dateService.parseKey(task.date);
+
     return showTaskDetailModal(
       context,
       task: task,
-      isActiveDay: isActiveDay,
+      isActiveOrFuture: isActiveDay,
+      taskDate: taskDate,
+      linkedRule: existingRule,
       onToggleCompleted: isActiveDay
-          ? () => provider.toggleTaskCompleted(task.id)
+          ? () => today.toggleTaskCompleted(task.id)
           : null,
-      onSave: (title, description) => provider.updateTask(
-        task,
-        title: title,
-        description: description,
-      ),
-      onRemove: isActiveDay ? () => provider.removeTodayTask(task.id) : null,
+      onSave: (result) async {
+        String? nextRuleId = task.recurringRuleId;
+
+        if (result.deleteExistingRule && existingRule != null) {
+          await recurring.deleteRule(existingRule.id);
+          nextRuleId = null;
+        } else if (result.updateExistingRule &&
+            existingRule != null &&
+            result.newRecurrenceFrequency != null) {
+          await recurring.updateRule(
+            existingRule,
+            title: result.title,
+            description: result.description,
+            frequency: result.newRecurrenceFrequency!,
+            weekdays: result.newRecurrenceWeekdays,
+          );
+        } else if (existingRule == null &&
+            result.newRecurrenceFrequency != null) {
+          final created = await recurring.createRule(
+            title: result.title,
+            description: result.description,
+            frequency: result.newRecurrenceFrequency!,
+            weekdays: result.newRecurrenceWeekdays,
+            startDate: task.date,
+          );
+          if (created != null) {
+            nextRuleId = created.id;
+            // Mark today as linked on the existing task right away so the
+            // rule doesn't create a duplicate copy on Today.
+            await today.updateTask(
+              task,
+              title: result.title,
+              description: result.description,
+              isDeadline: result.isDeadline,
+              deadlineTime: result.deadlineTime,
+              recurringRuleId: nextRuleId,
+            );
+            return;
+          }
+        }
+
+        await today.updateTask(
+          task,
+          title: result.title,
+          description: result.description,
+          isDeadline: result.isDeadline,
+          deadlineTime: result.deadlineTime,
+          recurringRuleId: nextRuleId,
+        );
+      },
+      onRemove: isActiveDay ? () => today.removeTodayTask(task.id) : null,
+      onDrop: !isActiveDay ? () => today.dropTask(task) : null,
     );
   }
 
@@ -96,8 +205,8 @@ class TodayScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isDesktop = MediaQuery.sizeOf(context).width >= 800;
 
-    return Consumer<TodayTasksProvider>(
-      builder: (context, provider, _) {
+    return Consumer2<TodayTasksProvider, RecurringTasksProvider>(
+      builder: (context, provider, recurring, _) {
         final dateKey = provider.activeDateKey;
         final headerDateLabel = provider.dateService.formatHeaderLabel(dateKey);
         final todayTasks = provider.todayTasks;
@@ -123,6 +232,8 @@ class TodayScreen extends StatelessWidget {
               isBeforeResetWindow: provider.isBeforeResetWindow,
               completedCount: provider.completedCount,
               totalCount: todayTasks.length,
+              recurringCount: recurring.rules.length,
+              onOpenRecurring: () => showRecurringRulesModal(context),
             ),
             if (provider.errorMessage != null) ...[
               const SizedBox(height: 16),
@@ -144,13 +255,20 @@ class TodayScreen extends StatelessWidget {
                 onTapTask: (task) => _openTaskModal(
                   context,
                   provider,
+                  recurring,
                   task,
                   isActiveDay: false,
                 ),
               ),
             ],
             const SizedBox(height: 20),
-            QuickAddBar(onAddTask: provider.addTask),
+            QuickAddBar(
+              defaultWeekday: provider.activeLogicalDate.weekday,
+              showDeadlineOption: true,
+              showRecurrenceOption: true,
+              onSubmit: (payload) =>
+                  _handleQuickAdd(context, provider, recurring, payload),
+            ),
             const SizedBox(height: 22),
             if (provider.isLoading && todayTasks.isEmpty)
               Padding(
@@ -173,11 +291,13 @@ class TodayScreen extends StatelessWidget {
                 if (i > 0) const SizedBox(height: 10),
                 TaskCard(
                   task: activeTasks[i],
+                  recurrenceLabel: _ruleLabel(recurring, activeTasks[i]),
                   onToggle: () =>
                       provider.toggleTaskCompleted(activeTasks[i].id),
                   onTap: () => _openTaskModal(
                     context,
                     provider,
+                    recurring,
                     activeTasks[i],
                     isActiveDay: true,
                   ),
@@ -219,11 +339,13 @@ class TodayScreen extends StatelessWidget {
                   if (i > 0) const SizedBox(height: 10),
                   TaskCard(
                     task: completedTasks[i],
+                    recurrenceLabel: _ruleLabel(recurring, completedTasks[i]),
                     onToggle: () =>
                         provider.toggleTaskCompleted(completedTasks[i].id),
                     onTap: () => _openTaskModal(
                       context,
                       provider,
+                      recurring,
                       completedTasks[i],
                       isActiveDay: true,
                     ),
@@ -236,6 +358,11 @@ class TodayScreen extends StatelessWidget {
       },
     );
   }
+
+  String? _ruleLabel(RecurringTasksProvider recurring, TaskItem task) {
+    final RecurringRule? rule = recurring.ruleById(task.recurringRuleId);
+    return rule?.humanLabel;
+  }
 }
 
 class _TodayHeader extends StatelessWidget {
@@ -245,6 +372,8 @@ class _TodayHeader extends StatelessWidget {
     required this.isBeforeResetWindow,
     required this.completedCount,
     required this.totalCount,
+    required this.recurringCount,
+    required this.onOpenRecurring,
   });
 
   final String headerDateLabel;
@@ -252,6 +381,8 @@ class _TodayHeader extends StatelessWidget {
   final bool isBeforeResetWindow;
   final int completedCount;
   final int totalCount;
+  final int recurringCount;
+  final VoidCallback onOpenRecurring;
 
   @override
   Widget build(BuildContext context) {
@@ -346,6 +477,53 @@ class _TodayHeader extends StatelessWidget {
                   ),
                 ),
               ),
+            Material(
+              color: recurringCount > 0 ? colors.accentSoft : colors.surface,
+              borderRadius: BorderRadius.circular(QuireRadius.pill),
+              child: InkWell(
+                onTap: onOpenRecurring,
+                borderRadius: BorderRadius.circular(QuireRadius.pill),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(QuireRadius.pill),
+                    border: Border.all(
+                      color: recurringCount > 0
+                          ? colors.accent.withValues(alpha: 0.25)
+                          : colors.border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.repeat_rounded,
+                        size: 13,
+                        color: recurringCount > 0
+                            ? colors.accent
+                            : colors.textMuted,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        recurringCount > 0
+                            ? 'Repeats ($recurringCount)'
+                            : 'Repeats',
+                        style: textTheme.labelMedium?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: recurringCount > 0
+                              ? colors.accent
+                              : colors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ],

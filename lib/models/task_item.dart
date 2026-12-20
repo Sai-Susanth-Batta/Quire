@@ -10,6 +10,9 @@ class TaskItem {
     required this.date,
     this.completed = false,
     this.dropped = false,
+    this.isDeadline = false,
+    this.deadlineTime,
+    this.recurringRuleId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -24,6 +27,17 @@ class TaskItem {
 
   /// Marks an overdue task as intentionally dismissed while preserving history.
   final bool dropped;
+
+  /// Marks a task as a deadline for distinct Calendar dot display (and future
+  /// Phase 4 notifications).
+  final bool isDeadline;
+
+  /// Optional local time string (`HH:mm`) when [isDeadline] is enabled.
+  final String? deadlineTime;
+
+  /// Optional link to a [RecurringRule.id] when auto-populated by recurrence.
+  final String? recurringRuleId;
+
   final DateTime createdAt;
 
   /// UTC timestamp prepared for Phase 4 Last-Saved-Wins Drive sync.
@@ -36,6 +50,9 @@ class TaskItem {
     String? date,
     bool? completed,
     bool? dropped,
+    bool? isDeadline,
+    Object? deadlineTime = _sentinel,
+    Object? recurringRuleId = _sentinel,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -46,6 +63,13 @@ class TaskItem {
       date: date ?? this.date,
       completed: completed ?? this.completed,
       dropped: dropped ?? this.dropped,
+      isDeadline: isDeadline ?? this.isDeadline,
+      deadlineTime: identical(deadlineTime, _sentinel)
+          ? this.deadlineTime
+          : deadlineTime as String?,
+      recurringRuleId: identical(recurringRuleId, _sentinel)
+          ? this.recurringRuleId
+          : recurringRuleId as String?,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -59,6 +83,11 @@ class TaskItem {
       'date': date,
       'completed': completed,
       'dropped': dropped,
+      'isDeadline': isDeadline,
+      if (deadlineTime != null && deadlineTime!.isNotEmpty)
+        'deadlineTime': deadlineTime,
+      if (recurringRuleId != null && recurringRuleId!.isNotEmpty)
+        'recurringRuleId': recurringRuleId,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'updatedAt': updatedAt.toUtc().toIso8601String(),
     };
@@ -69,6 +98,8 @@ class TaskItem {
     final fallbackNow = DateTime.now().toUtc();
     final createdAt = _parseDateTime(json['createdAt']) ?? fallbackNow;
     final updatedAt = _parseDateTime(json['updatedAt']) ?? createdAt;
+    final rawTime = json['deadlineTime'];
+    final rawRuleId = json['recurringRuleId'];
     return TaskItem(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
@@ -76,6 +107,10 @@ class TaskItem {
       date: (json['date'] as String?) ?? '',
       completed: (json['completed'] as bool?) ?? false,
       dropped: (json['dropped'] as bool?) ?? false,
+      isDeadline: (json['isDeadline'] as bool?) ?? false,
+      deadlineTime: rawTime is String && rawTime.isNotEmpty ? rawTime : null,
+      recurringRuleId:
+          rawRuleId is String && rawRuleId.isNotEmpty ? rawRuleId : null,
       createdAt: createdAt.toUtc(),
       updatedAt: updatedAt.toUtc(),
     );
@@ -98,6 +133,9 @@ class TaskItem {
         other.date == date &&
         other.completed == completed &&
         other.dropped == dropped &&
+        other.isDeadline == isDeadline &&
+        other.deadlineTime == deadlineTime &&
+        other.recurringRuleId == recurringRuleId &&
         other.createdAt == createdAt &&
         other.updatedAt == updatedAt;
   }
@@ -110,7 +148,12 @@ class TaskItem {
     date,
     completed,
     dropped,
+    isDeadline,
+    deadlineTime,
+    recurringRuleId,
     createdAt,
     updatedAt,
   );
 }
+
+const Object _sentinel = Object();

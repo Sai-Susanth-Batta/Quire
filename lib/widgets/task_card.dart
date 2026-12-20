@@ -4,27 +4,33 @@ import '../models/task_item.dart';
 import '../theme/quire_colors.dart';
 import '../theme/quire_theme.dart';
 
-/// Checkable squircle task row for the Today task list.
+/// Checkable squircle task row for Today and Calendar task lists.
 class TaskCard extends StatelessWidget {
   const TaskCard({
     super.key,
     required this.task,
     required this.onToggle,
     required this.onTap,
+    this.recurrenceLabel,
   });
 
   final TaskItem task;
   final VoidCallback onToggle;
   final VoidCallback onTap;
+  final String? recurrenceLabel;
 
   @override
   Widget build(BuildContext context) {
     final colors = QuireColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final hasDescription = task.description.trim().isNotEmpty;
+    final isRecurring = task.recurringRuleId != null;
+    final showMetaRow = task.isDeadline || isRecurring || task.dropped;
 
     return Material(
-      color: task.completed ? colors.surface.withValues(alpha: 0.65) : colors.surface,
+      color: task.completed || task.dropped
+          ? colors.surface.withValues(alpha: 0.65)
+          : colors.surface,
       borderRadius: BorderRadius.circular(QuireRadius.cardCompact),
       child: InkWell(
         onTap: onTap,
@@ -34,7 +40,11 @@ class TaskCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(QuireRadius.cardCompact),
             border: Border.all(
-              color: task.completed ? colors.subtleDivider : colors.border,
+              color: task.isDeadline && !task.completed && !task.dropped
+                  ? colors.warning.withValues(alpha: 0.35)
+                  : (task.completed || task.dropped
+                        ? colors.subtleDivider
+                        : colors.border),
             ),
           ),
           child: Row(
@@ -42,6 +52,7 @@ class TaskCard extends StatelessWidget {
             children: [
               _TaskCheckbox(
                 completed: task.completed,
+                dropped: task.dropped,
                 onTap: onToggle,
               ),
               const SizedBox(width: 12),
@@ -53,10 +64,10 @@ class TaskCard extends StatelessWidget {
                     AnimatedDefaultTextStyle(
                       duration: const Duration(milliseconds: 180),
                       style: (textTheme.bodyLarge ?? const TextStyle()).copyWith(
-                        color: task.completed
+                        color: task.completed || task.dropped
                             ? colors.textMuted
                             : colors.textPrimary,
-                        decoration: task.completed
+                        decoration: task.completed || task.dropped
                             ? TextDecoration.lineThrough
                             : TextDecoration.none,
                         decorationColor: colors.textMuted,
@@ -72,9 +83,42 @@ class TaskCard extends StatelessWidget {
                         style: textTheme.bodyMedium?.copyWith(
                           fontSize: 12.5,
                           color: colors.textMuted.withValues(
-                            alpha: task.completed ? 0.65 : 0.9,
+                            alpha: task.completed || task.dropped ? 0.6 : 0.9,
                           ),
                         ),
+                      ),
+                    ],
+                    if (showMetaRow) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (task.isDeadline)
+                            _MetaPill(
+                              icon: Icons.flag_outlined,
+                              label: task.deadlineTime != null
+                                  ? 'Deadline ${task.deadlineTime}'
+                                  : 'Deadline',
+                              foreground: colors.warning,
+                              background: colors.warningSoft,
+                              mono: task.deadlineTime != null,
+                            ),
+                          if (isRecurring)
+                            _MetaPill(
+                              icon: Icons.repeat_rounded,
+                              label: recurrenceLabel ?? 'Recurring',
+                              foreground: colors.accent,
+                              background: colors.accentSoft,
+                            ),
+                          if (task.dropped)
+                            _MetaPill(
+                              icon: Icons.archive_outlined,
+                              label: 'Dropped',
+                              foreground: colors.danger,
+                              background: colors.dangerSoft,
+                            ),
+                        ],
                       ),
                     ],
                   ],
@@ -96,13 +140,63 @@ class TaskCard extends StatelessWidget {
   }
 }
 
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({
+    required this.icon,
+    required this.label,
+    required this.foreground,
+    required this.background,
+    this.mono = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color foreground;
+  final Color background;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(QuireRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 11.5, color: foreground),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: mono
+                ? QuireTypography.mono(
+                    color: foreground,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                  )
+                : Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TaskCheckbox extends StatelessWidget {
   const _TaskCheckbox({
     required this.completed,
+    required this.dropped,
     required this.onTap,
   });
 
   final bool completed;
+  final bool dropped;
   final VoidCallback onTap;
 
   @override
@@ -111,7 +205,7 @@ class _TaskCheckbox extends StatelessWidget {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: dropped ? null : onTap,
       child: Padding(
         padding: const EdgeInsets.all(2),
         child: AnimatedContainer(
@@ -120,12 +214,16 @@ class _TaskCheckbox extends StatelessWidget {
           width: 22,
           height: 22,
           decoration: BoxDecoration(
-            color: completed ? colors.accent : Colors.transparent,
+            color: completed
+                ? colors.accent
+                : (dropped ? colors.elevated : Colors.transparent),
             shape: BoxShape.circle,
             border: Border.all(
               color: completed
                   ? colors.accent
-                  : colors.textMuted.withValues(alpha: 0.55),
+                  : (dropped
+                        ? colors.border
+                        : colors.textMuted.withValues(alpha: 0.55)),
               width: 1.6,
             ),
           ),
@@ -135,7 +233,13 @@ class _TaskCheckbox extends StatelessWidget {
                   size: 14,
                   color: colors.onAccent,
                 )
-              : null,
+              : (dropped
+                    ? Icon(
+                        Icons.remove_rounded,
+                        size: 13,
+                        color: colors.textMuted,
+                      )
+                    : null),
         ),
       ),
     );

@@ -1,10 +1,31 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/task_item.dart';
 import 'logical_date_service.dart';
+
+/// Compact per-day task indicators rendered on the Calendar grid.
+@immutable
+class DateTaskSummary {
+  const DateTaskSummary({
+    required this.dateKey,
+    required this.totalCount,
+    required this.activeCount,
+    required this.hasDeadline,
+  });
+
+  final String dateKey;
+  final int totalCount;
+  final int activeCount;
+  final bool hasDeadline;
+
+  bool get hasAny => totalCount > 0;
+  bool get hasActive => activeCount > 0;
+  bool get allCompleted => totalCount > 0 && activeCount == 0;
+}
 
 /// Persists daily tasks as `<appDocsDir>/tasks/YYYY-MM-DD.json`.
 class LocalTaskStorage {
@@ -67,6 +88,30 @@ class LocalTaskStorage {
   /// Queries all uncompleted, non-dropped tasks from files strictly earlier
   /// than [activeDateKey] (`date < activeLogicalDate`).
   Future<List<TaskItem>> loadPastUnfinishedTasks(String activeDateKey) async {
+    final byDate = await loadAllTasksByDate();
+    final sortedKeys = byDate.keys
+        .where((key) => key.compareTo(activeDateKey) < 0)
+        .toList()
+      ..sort();
+
+    final unfinished = <TaskItem>[];
+    for (final key in sortedKeys) {
+      for (final task in byDate[key]!) {
+        final effectiveDate = task.date.isEmpty ? key : task.date;
+        if (effectiveDate.compareTo(activeDateKey) < 0 &&
+            !task.completed &&
+            !task.dropped) {
+          unfinished.add(
+            task.date.isEmpty ? task.copyWith(date: effectiveDate) : task,
+          );
+        }
+      }
+    }
+    return unfinished;
+  }
+
+  /// Loads every valid `tasks/YYYY-MM-DD.json` file mapped by date key.
+  Future<Map<String, List<TaskItem>>> loadAllTasksByDate() async {
     final dir = await _tasksDirectory();
     final entities = await dir.list(followLinks: false).toList();
     final dateFiles = <({String key, File file})>[];
@@ -79,28 +124,48 @@ class LocalTaskStorage {
       if (!fileName.endsWith('.json')) continue;
       final key = fileName.substring(0, fileName.length - 5);
       if (!_logicalDateService.isValidKey(key)) continue;
-      if (key.compareTo(activeDateKey) < 0) {
-        dateFiles.add((key: key, file: entity));
-      }
+      dateFiles.add((key: key, file: entity));
     }
 
     dateFiles.sort((a, b) => a.key.compareTo(b.key));
 
-    final unfinished = <TaskItem>[];
+    final result = <String, List<TaskItem>>{};
     for (final entry in dateFiles) {
       final tasks = await _readTaskFile(entry.file, fallbackDateKey: entry.key);
-      for (final task in tasks) {
-        final effectiveDate = task.date.isEmpty ? entry.key : task.date;
-        if (effectiveDate.compareTo(activeDateKey) < 0 &&
-            !task.completed &&
-            !task.dropped) {
-          unfinished.add(
-            task.date.isEmpty ? task.copyWith(date: effectiveDate) : task,
-          );
-        }
+      if (tasks.isNotEmpty) {
+        result[entry.key] = tasks;
       }
     }
-    return unfinished;
+    return result;
+  }
+
+  /// Flattens all stored tasks across all dates (for Global Search).
+  Future<List<TaskItem>> loadAllTasks() async {
+    final byDate = await loadAllTasksByDate();
+    final all = <TaskItem>[];
+    for (final tasks in byDate.values) {
+      all.addAll(tasks);
+    }
+    return all;
+  }
+
+  /// Computes indicator summaries for every date that contains at least one
+  /// non-dropped task.
+  Future<Map<String, DateTaskSummary>> loadDateSummaries() async {
+    final byDate = await loadAllTasksByDate();
+    final summaries = <String, DateTaskSummary>{};
+
+    for (final entry in byDate.entries) {
+      final visible = entry.value.where((t) => !t.dropped).toList();
+      if (visible.isEmpty) continue;
+      summaries[entry.key] = DateTaskSummary(
+        dateKey: entry.key,
+        totalCount: visible.length,
+        activeCount: visible.where((t) => !t.completed).length,
+        hasDeadline: visible.any((t) => t.isDeadline && !t.completed),
+      );
+    }
+    return summaries;
   }
 
   Future<List<TaskItem>> _readTaskFile(
@@ -142,8 +207,6 @@ class LocalTaskStorage {
     try {
       await tempFile.rename(target.path);
     } on FileSystemException {
-      // On some Windows filesystems rename may fail when replacing an existing
-      // file; fall back to a direct write and clean up the temporary file.
       await target.writeAsString(contents, flush: true);
       if (await tempFile.exists()) {
         await tempFile.delete();

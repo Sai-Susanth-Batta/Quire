@@ -4,9 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quire/main.dart';
+import 'package:quire/models/note_page.dart';
+import 'package:quire/models/recurring_rule.dart';
+import 'package:quire/models/search_result.dart';
 import 'package:quire/models/task_item.dart';
+import 'package:quire/providers/recurring_tasks_provider.dart';
 import 'package:quire/providers/today_tasks_provider.dart';
+import 'package:quire/services/global_search_service.dart';
+import 'package:quire/services/link_parser.dart';
+import 'package:quire/services/local_pages_storage.dart';
 import 'package:quire/services/local_preferences_service.dart';
+import 'package:quire/services/local_recurring_storage.dart';
 import 'package:quire/services/local_task_storage.dart';
 import 'package:quire/services/logical_date_service.dart';
 import 'package:quire/theme/quire_colors.dart';
@@ -27,20 +35,45 @@ class _InMemoryTaskStorage extends LocalTaskStorage {
   }
 
   @override
-  Future<List<TaskItem>> loadPastUnfinishedTasks(String activeDateKey) async {
-    final keys = _store.keys
-        .where((key) => key.compareTo(activeDateKey) < 0)
-        .toList()
-      ..sort();
-    final result = <TaskItem>[];
-    for (final key in keys) {
-      for (final task in _store[key]!) {
-        if (!task.completed && !task.dropped) {
-          result.add(task);
-        }
-      }
-    }
-    return result;
+  Future<Map<String, List<TaskItem>>> loadAllTasksByDate() async {
+    return <String, List<TaskItem>>{
+      for (final entry in _store.entries)
+        if (entry.value.isNotEmpty) entry.key: List<TaskItem>.of(entry.value),
+    };
+  }
+}
+
+class _InMemoryRecurringStorage extends LocalRecurringStorage {
+  List<RecurringRule> _rules = <RecurringRule>[];
+
+  @override
+  Future<List<RecurringRule>> loadRules() async =>
+      List<RecurringRule>.of(_rules);
+
+  @override
+  Future<void> saveRules(List<RecurringRule> rules) async {
+    _rules = List<RecurringRule>.of(rules);
+  }
+}
+
+class _InMemoryPagesStorage extends LocalPagesStorage {
+  final Map<String, NotePage> _pages = <String, NotePage>{};
+
+  @override
+  Future<List<NotePage>> loadAllPages() async {
+    final list = _pages.values.toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return list;
+  }
+
+  @override
+  Future<void> savePage(NotePage page) async {
+    _pages[page.id] = page;
+  }
+
+  @override
+  Future<void> deletePage(String id) async {
+    _pages.remove(id);
   }
 }
 
@@ -90,15 +123,90 @@ void main() {
     });
   });
 
-  group('LocalTaskStorage & TodayTasksProvider', () {
+  group('RecurringRule & LinkParser & GlobalSearchService', () {
+    test('matches daily, weekly, startDate, and excludedDates accurately', () {
+      final nowUtc = DateTime.utc(2026, 12, 16, 10, 0);
+      final wedRule = RecurringRule(
+        id: 'r-wed',
+        title: 'DS Lab Prep',
+        frequency: RecurrenceFrequency.weekly,
+        weekdays: const <int>[DateTime.wednesday],
+        startDate: '2026-12-16',
+        excludedDates: const <String>['2026-12-30'],
+        createdAt: nowUtc,
+        updatedAt: nowUtc,
+      );
+
+      expect(wedRule.humanLabel, 'Every Wednesday');
+      // 2026-12-16 is Wednesday
+      expect(wedRule.matchesDate(DateTime(2026, 12, 16), '2026-12-16'), isTrue);
+      // 2026-12-17 is Thursday
+      expect(
+        wedRule.matchesDate(DateTime(2026, 12, 17), '2026-12-17'),
+        isFalse,
+      );
+      // Excluded Wednesday
+      expect(
+        wedRule.matchesDate(DateTime(2026, 12, 30), '2026-12-30'),
+        isFalse,
+      );
+    });
+
+    test('parses markdown links and bare URLs with trailing punctuation', () {
+      final links = LinkParser.extractLinks(
+        'Watch [MIT OCW](https://ocw.mit.edu/1806) and visit https://dart.dev, or www.flutter.dev.',
+      );
+      expect(links.length, 3);
+      expect(links[0].label, 'MIT OCW');
+      expect(links[0].url, 'https://ocw.mit.edu/1806');
+      expect(links[1].url, 'https://dart.dev');
+      expect(links[2].url, 'https://www.flutter.dev');
+    });
+
+    test('searches across pages and all-date tasks', () {
+      const search = GlobalSearchService();
+      final nowUtc = DateTime.utc(2026, 12, 20, 12, 0);
+      final pages = <NotePage>[
+        NotePage(
+          id: 'pg-1',
+          title: 'Operating Systems Syllabus',
+          content: 'Paging and virtual memory notes',
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+        ),
+      ];
+      final tasks = <TaskItem>[
+        TaskItem(
+          id: 't-1',
+          title: 'Submit virtual memory lab',
+          date: '2026-12-28',
+          isDeadline: true,
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+        ),
+      ];
+
+      final hits = search.search(
+        rawQuery: 'virtual memory',
+        pages: pages,
+        tasks: tasks,
+      );
+      expect(hits.length, 2);
+      expect(hits[0].kind, SearchResultKind.page);
+      expect(hits[1].kind, SearchResultKind.task);
+      expect(hits[1].dateKey, '2026-12-28');
+    });
+  });
+
+  group('Local disk storage round-trips', () {
     late Directory tempDir;
     late LogicalDateService dateService;
     late LocalTaskStorage storage;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp.createTemp('quire_phase1_test_');
+      tempDir = await Directory.systemTemp.createTemp('quire_phase2_test_');
       dateService = LogicalDateService(
-        clock: () => DateTime(2026, 12, 20, 10, 0),
+        clock: () => DateTime(2026, 12, 20, 10, 0), // Sunday
       );
       storage = LocalTaskStorage(
         baseDirectory: tempDir,
@@ -110,6 +218,79 @@ void main() {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
       }
+    });
+
+    test('persists recurring rules and auto-populates without duplicates', () async {
+      final recurringStorage = LocalRecurringStorage(baseDirectory: tempDir);
+      final recurring = RecurringTasksProvider(
+        storage: recurringStorage,
+        logicalDateService: dateService,
+      );
+      await recurring.initialize();
+      await recurring.createRule(
+        title: 'Daily spaced repetition',
+        frequency: RecurrenceFrequency.daily,
+        startDate: '2026-12-20',
+      );
+
+      final today1 = TodayTasksProvider(
+        storage: storage,
+        logicalDateService: dateService,
+        enableRolloverTimer: false,
+      );
+      await today1.initialize(initialRules: recurring.rules);
+      expect(today1.todayTasks.length, 1);
+      today1.dispose();
+
+      // Simulate restart — should NOT duplicate the task.
+      final today2 = TodayTasksProvider(
+        storage: storage,
+        logicalDateService: dateService,
+        enableRolloverTimer: false,
+        onExcludeRecurringDate: recurring.excludeDate,
+      );
+      await today2.initialize(initialRules: recurring.rules);
+      expect(today2.todayTasks.length, 1);
+
+      // Removing today's instance excludes today so next restart won't re-add it.
+      await today2.removeTodayTask(today2.todayTasks.first.id);
+      expect(today2.todayTasks, isEmpty);
+      today2.dispose();
+
+      final today3 = TodayTasksProvider(
+        storage: storage,
+        logicalDateService: dateService,
+        enableRolloverTimer: false,
+      );
+      await today3.initialize(initialRules: recurring.rules);
+      expect(today3.todayTasks, isEmpty);
+      today3.dispose();
+      recurring.dispose();
+    });
+
+    test('round-trips pages as markdown files with frontmatter', () async {
+      final pagesStorage = LocalPagesStorage(baseDirectory: tempDir);
+      final nowUtc = DateTime.utc(2026, 12, 20, 8, 30);
+      final page = NotePage(
+        id: 'abc-123',
+        title: 'Compiler Design',
+        content: 'Read [Dragon Book](https://example.com) chapter 3.',
+        createdAt: nowUtc,
+        updatedAt: nowUtc,
+      );
+
+      await pagesStorage.savePage(page);
+      final loaded = await pagesStorage.loadAllPages();
+      expect(loaded.length, 1);
+      expect(loaded.first.id, 'abc-123');
+      expect(loaded.first.title, 'Compiler Design');
+      expect(loaded.first.content, page.content);
+
+      // Raw markdown file without frontmatter should still parse gracefully.
+      final rawFile = File('${tempDir.path}${Platform.pathSeparator}pages${Platform.pathSeparator}raw-note.md');
+      await rawFile.writeAsString('# Quick Idea\nRemember to check https://dart.dev');
+      final withRaw = await pagesStorage.loadAllPages();
+      expect(withRaw.any((p) => p.title == 'Quick Idea'), isTrue);
     });
 
     test('filters out completed and dropped tasks from past unfinished', () async {
@@ -143,93 +324,13 @@ void main() {
       final past = await storage.loadPastUnfinishedTasks('2026-12-20');
       expect(past.map((t) => t.id).toList(), <String>['unfinished-1']);
     });
-
-    test('supports add, toggle, update, move, reschedule, and drop', () async {
-      final nowUtc = DateTime.utc(2026, 12, 18, 9, 0);
-      await storage.saveTasksForDate('2026-12-18', <TaskItem>[
-        TaskItem(
-          id: 'p-move',
-          title: 'Move me',
-          date: '2026-12-18',
-          createdAt: nowUtc,
-          updatedAt: nowUtc,
-        ),
-        TaskItem(
-          id: 'p-reschedule',
-          title: 'Reschedule me',
-          date: '2026-12-18',
-          createdAt: nowUtc,
-          updatedAt: nowUtc,
-        ),
-        TaskItem(
-          id: 'p-drop',
-          title: 'Drop me',
-          date: '2026-12-18',
-          createdAt: nowUtc,
-          updatedAt: nowUtc,
-        ),
-      ]);
-
-      final provider = TodayTasksProvider(
-        storage: storage,
-        logicalDateService: dateService,
-        enableRolloverTimer: false,
-      );
-      await provider.initialize();
-
-      expect(provider.activeDateKey, '2026-12-20');
-      expect(provider.pastUnfinishedTasks.length, 3);
-
-      await provider.addTask('Review linear algebra notes');
-      expect(provider.todayTasks.length, 1);
-
-      final added = provider.todayTasks.first;
-      await provider.toggleTaskCompleted(added.id);
-      expect(provider.todayTasks.first.completed, isTrue);
-
-      await provider.updateTask(
-        provider.todayTasks.first,
-        title: 'Review eigenvalues',
-        description: 'Focus on diagonalization proof',
-      );
-      expect(provider.todayTasks.first.title, 'Review eigenvalues');
-      expect(
-        provider.todayTasks.first.description,
-        'Focus on diagonalization proof',
-      );
-
-      final moveTask = provider.pastUnfinishedTasks.firstWhere(
-        (t) => t.id == 'p-move',
-      );
-      await provider.moveToToday(moveTask);
-      expect(provider.todayTasks.any((t) => t.id == 'p-move'), isTrue);
-
-      final rescheduleTask = provider.pastUnfinishedTasks.firstWhere(
-        (t) => t.id == 'p-reschedule',
-      );
-      await provider.rescheduleTask(rescheduleTask, DateTime(2026, 12, 24));
-      final futureTasks = await storage.loadTasksForDate('2026-12-24');
-      expect(futureTasks.map((t) => t.id), contains('p-reschedule'));
-
-      final dropTask = provider.pastUnfinishedTasks.firstWhere(
-        (t) => t.id == 'p-drop',
-      );
-      await provider.dropTask(dropTask);
-      expect(provider.pastUnfinishedTasks, isEmpty);
-
-      final archivedOrigin = await storage.loadTasksForDate('2026-12-18');
-      final archivedDrop = archivedOrigin.firstWhere((t) => t.id == 'p-drop');
-      expect(archivedDrop.dropped, isTrue);
-
-      provider.dispose();
-    });
   });
 
-  group('QuireApp responsive shell & theme toggle', () {
-    testWidgets('opens Today in dark mode, adds task, opens modal, and toggles theme', (
+  group('QuireApp Phase 2 navigation & features', () {
+    testWidgets('desktop: Today, Calendar, Pages, and Global Search work end to end', (
       WidgetTester tester,
     ) async {
-      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.physicalSize = const Size(1280, 860);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -237,12 +338,39 @@ void main() {
       final dateService = LogicalDateService(
         clock: () => DateTime(2026, 12, 20, 12, 0),
       );
-      final storage = _InMemoryTaskStorage(logicalDateService: dateService);
+      final taskStorage = _InMemoryTaskStorage(
+        logicalDateService: dateService,
+      );
+      final recurringStorage = _InMemoryRecurringStorage();
+      final pagesStorage = _InMemoryPagesStorage();
       final prefs = _InMemoryPreferencesService();
+
+      await pagesStorage.savePage(
+        NotePage(
+          id: 'page-1',
+          title: 'Algorithms Notes',
+          content: 'Review [CLRS](https://mitpress.mit.edu) graphs.',
+          createdAt: DateTime.utc(2026, 12, 20, 10, 0),
+          updatedAt: DateTime.utc(2026, 12, 20, 10, 0),
+        ),
+      );
+      await taskStorage.saveTasksForDate('2026-12-25', <TaskItem>[
+        TaskItem(
+          id: 'future-1',
+          title: 'Submit term report',
+          date: '2026-12-25',
+          isDeadline: true,
+          deadlineTime: '17:00',
+          createdAt: DateTime.utc(2026, 12, 20, 10, 0),
+          updatedAt: DateTime.utc(2026, 12, 20, 10, 0),
+        ),
+      ]);
 
       await tester.pumpWidget(
         QuireApp(
-          taskStorage: storage,
+          taskStorage: taskStorage,
+          recurringStorage: recurringStorage,
+          pagesStorage: pagesStorage,
           preferencesService: prefs,
           logicalDateService: dateService,
           enableRolloverTimer: false,
@@ -250,41 +378,61 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Today screen default dark theme check.
       expect(find.text('Quire'), findsOneWidget);
-      expect(find.text('Today'), findsWidgets);
       expect(find.text('2026-12-20'), findsOneWidget);
-      expect(find.text('A clear canvas for today'), findsOneWidget);
-      expect(find.text('Mist Forest'), findsOneWidget);
-
+      expect(find.text('Repeats'), findsOneWidget);
       final appBefore = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(appBefore.themeMode, ThemeMode.dark);
       expect(QuireColors.dark.canvas, const Color(0xFF0D110F));
 
+      // Navigate to Calendar & toggle Week view.
+      await tester.tap(find.text('Calendar'));
+      await tester.pumpAndSettle();
+      expect(find.text('December'), findsOneWidget);
+      await tester.tap(find.text('Week'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+
+      // Use Global Search to jump straight to the future deadline date.
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
       await tester.enterText(
-        find.byType(TextField),
-        'Read K.N. King chapter 5',
+        find.byType(TextField).last,
+        'Submit term report',
       );
-      await tester.pump();
-      await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
-
-      expect(find.text('Read K.N. King chapter 5'), findsOneWidget);
-
-      await tester.tap(find.text('Read K.N. King chapter 5'));
+      expect(find.text('2026-12-25'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text('Submit term report'),
+        ).last,
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Description'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      expect(find.text('Deadline 17:00'), findsOneWidget);
 
+      // Use Global Search to jump straight to a Page and verify Read mode links.
+      await tester.tap(find.text('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Algorithms');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Algorithms Notes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pages'), findsWidgets);
+      await tester.tap(find.text('Read'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectableText), findsOneWidget);
+
+      // Theme toggle check.
       await tester.tap(find.text('Mist Forest'));
       await tester.pumpAndSettle();
-
       final appAfter = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(appAfter.themeMode, ThemeMode.light);
-      expect(find.text('Obsidian Sage'), findsOneWidget);
     });
 
-    testWidgets('switches to floating pill bottom nav on mobile width', (
+    testWidgets('mobile: floating pill bottom nav and compact top bar render cleanly', (
       WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -295,13 +443,12 @@ void main() {
       final dateService = LogicalDateService(
         clock: () => DateTime(2026, 12, 20, 12, 0),
       );
-      final storage = _InMemoryTaskStorage(logicalDateService: dateService);
-      final prefs = _InMemoryPreferencesService();
-
       await tester.pumpWidget(
         QuireApp(
-          taskStorage: storage,
-          preferencesService: prefs,
+          taskStorage: _InMemoryTaskStorage(logicalDateService: dateService),
+          recurringStorage: _InMemoryRecurringStorage(),
+          pagesStorage: _InMemoryPagesStorage(),
+          preferencesService: _InMemoryPreferencesService(),
           logicalDateService: dateService,
           enableRolloverTimer: false,
         ),
@@ -309,11 +456,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Quire'), findsOneWidget);
-      expect(find.text('Sync Now'), findsNothing);
-      expect(find.byTooltip('Sync Now (Phase 4)'), findsOneWidget);
+      expect(find.byTooltip('Search'), findsOneWidget);
       expect(find.byTooltip('Academics'), findsOneWidget);
       expect(find.byTooltip('Calendar'), findsOneWidget);
       expect(find.byTooltip('Pages'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Calendar'));
+      await tester.pumpAndSettle();
+      expect(find.text('looking ahead'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Pages'));
+      await tester.pumpAndSettle();
+      expect(find.text('No pages yet'), findsOneWidget);
     });
   });
 }

@@ -2,13 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/navigation_provider.dart';
+import '../providers/pages_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/local_task_storage.dart';
 import '../theme/quire_colors.dart';
 import '../theme/quire_theme.dart';
 import '../widgets/floating_pill_nav.dart';
-import '../widgets/search_placeholder_dialog.dart';
+import '../widgets/global_search_dialog.dart';
 import '../widgets/sidebar_nav.dart';
 import '../widgets/sync_status_button.dart';
+import 'calendar_screen.dart';
+import 'pages_screen.dart';
 import 'placeholder_screen.dart';
 import 'today_screen.dart';
 
@@ -34,29 +38,32 @@ class AppShell extends StatelessWidget {
           'Resource Links',
         ],
       ),
-      QuireTab.calendar => const PlaceholderScreen(
-        tab: QuireTab.calendar,
-        phaseLabel: 'Phase 2',
-        description:
-            'Month and week views showing dots on days with scheduled tasks, plus future-date planning and recurring task rules.',
-        highlights: <String>[
-          'Month & Week Grid',
-          'Future Scheduling',
-          'Recurring Rules',
-        ],
-      ),
-      QuireTab.pages => const PlaceholderScreen(
-        tab: QuireTab.pages,
-        phaseLabel: 'Phase 2',
-        description:
-            'Lightweight Notion-style text pages stored as local Markdown files with auto-detected and formatted clickable links.',
-        highlights: <String>[
-          'Lightweight Markdown Notes',
-          'Clickable Links',
-          'Global Search Ready',
-        ],
-      ),
+      QuireTab.calendar => const CalendarScreen(),
+      QuireTab.pages => const PagesScreen(),
     };
+  }
+
+  double _maxWidthForTab(QuireTab tab) {
+    return switch (tab) {
+      QuireTab.pages => 1020,
+      QuireTab.calendar => 840,
+      QuireTab.today || QuireTab.academics => 780,
+    };
+  }
+
+  void _selectTab(BuildContext context, QuireTab tab) {
+    final current = context.read<NavigationProvider>().activeTab;
+    if (current == QuireTab.pages && tab != QuireTab.pages) {
+      context.read<PagesProvider>().flushPendingSave();
+    }
+    context.read<NavigationProvider>().selectTab(tab);
+  }
+
+  void _openSearch(BuildContext context) {
+    showGlobalSearchDialog(
+      context,
+      taskStorage: context.read<LocalTaskStorage>(),
+    );
   }
 
   @override
@@ -79,8 +86,8 @@ class AppShell extends StatelessWidget {
             SidebarNav(
               activeTab: activeTab,
               isDark: themeProvider.isDark,
-              onSelectTab: context.read<NavigationProvider>().selectTab,
-              onOpenSearch: () => showSearchPlaceholderDialog(context),
+              onSelectTab: (tab) => _selectTab(context, tab),
+              onOpenSearch: () => _openSearch(context),
               onToggleTheme: themeProvider.toggleTheme,
             ),
             Expanded(
@@ -89,7 +96,9 @@ class AppShell extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 780),
+                    constraints: BoxConstraints(
+                      maxWidth: _maxWidthForTab(activeTab),
+                    ),
                     child: content,
                   ),
                 ),
@@ -108,7 +117,7 @@ class AppShell extends StatelessWidget {
             children: [
               _MobileTopBar(
                 isDark: themeProvider.isDark,
-                onOpenSearch: () => showSearchPlaceholderDialog(context),
+                onOpenSearch: () => _openSearch(context),
                 onToggleTheme: themeProvider.toggleTheme,
               ),
               Expanded(child: content),
@@ -120,7 +129,7 @@ class AppShell extends StatelessWidget {
             bottom: 0,
             child: FloatingPillNav(
               activeTab: activeTab,
-              onSelectTab: context.read<NavigationProvider>().selectTab,
+              onSelectTab: (tab) => _selectTab(context, tab),
             ),
           ),
         ],
@@ -171,7 +180,7 @@ class _MobileTopBar extends StatelessWidget {
             ),
             const Spacer(),
             IconButton(
-              tooltip: 'Search (Phase 2)',
+              tooltip: 'Search',
               onPressed: onOpenSearch,
               icon: Icon(
                 Icons.search_rounded,
