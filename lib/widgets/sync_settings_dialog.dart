@@ -256,7 +256,7 @@ class _SyncSettingsContent extends StatelessWidget {
                         ),
                     ],
                   ),
-                  if (!sync.isSignedIn && sync.needsDesktopConfig) ...[
+                  if (!sync.isSignedIn && sync.needsOAuthConfig) ...[
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(11),

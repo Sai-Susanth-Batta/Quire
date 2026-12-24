@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/recurring_rule.dart';
 import '../models/task_item.dart';
 import '../providers/recurring_tasks_provider.dart';
+import '../providers/timetable_provider.dart';
 import '../providers/today_tasks_provider.dart';
 import '../theme/quire_colors.dart';
 import '../theme/quire_theme.dart';
@@ -12,6 +13,7 @@ import '../widgets/quick_add_bar.dart';
 import '../widgets/recurring_rules_modal.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_detail_modal.dart';
+import '../widgets/today_glance_card.dart';
 
 /// Home screen displaying the active 4:00 AM logical day, Past Unfinished Tasks
 /// banner, quick-add input (with deadline & recurrence options), and task list.
@@ -173,6 +175,12 @@ class TodayScreen extends StatelessWidget {
               reminderTime: result.reminderTime,
               recurringRuleId: nextRuleId,
             );
+            if (context.mounted) {
+              await context.read<TimetableProvider>().syncLinkedTaskTitle(
+                task.id,
+                result.title,
+              );
+            }
             return;
           }
         }
@@ -186,6 +194,12 @@ class TodayScreen extends StatelessWidget {
           reminderTime: result.reminderTime,
           recurringRuleId: nextRuleId,
         );
+        if (context.mounted) {
+          await context.read<TimetableProvider>().syncLinkedTaskTitle(
+            task.id,
+            result.title,
+          );
+        }
       },
       onRemove: isActiveDay ? () => today.removeTodayTask(task.id) : null,
       onDrop: !isActiveDay ? () => today.dropTask(task) : null,
@@ -246,6 +260,8 @@ class TodayScreen extends StatelessWidget {
                 onDismiss: provider.clearError,
               ),
             ],
+            const SizedBox(height: 18),
+            const TodayGlanceCard(),
             if (pastTasks.isNotEmpty) ...[
               const SizedBox(height: 20),
               PastUnfinishedBanner(

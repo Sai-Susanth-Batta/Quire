@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quire — Personal Productivity &amp; Academic Sync</title>
+  <style>
+    :root {
+      --bg: #0e1014;
+      --surface: #161921;
+      --border: #262b36;
+      --text: #e6e8ee;
+      --muted: #9aa3b2;
+      --accent: #7aa2f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 48px 20px;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 36px;
+    }
+    h1 { margin-top: 0; font-size: 2rem; letter-spacing: -0.02em; }
+    h2 { margin-top: 28px; font-size: 1.15rem; }
+    p, li { color: var(--muted); }
+    ul { padding-left: 20px; }
+    code {
+      background: #1f2430;
+      color: var(--text);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.92em;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Quire</h1>
+    <p>
+      Quire is a personal cross-platform productivity and academic tracking application
+      for Windows and Android. It helps manage daily tasks, recurring schedules, Markdown
+      notes, class timetables, and study PDFs across devices.
+    </p>
+
+    <h2>Google Drive Synchronization</h2>
+    <p>
+      Quire optionally connects to your Google Drive to keep your data synchronized
+      between desktop and mobile devices. It requests only the minimal
+      <code>https://www.googleapis.com/auth/drive.file</code> scope, which limits
+      access strictly to files and folders created or explicitly managed by Quire
+      inside the <code>Quire/</code> folder.
+    </p>
+    <ul>
+      <li>Two-way sync for tasks, notes, timetables, and academic resources.</li>
+      <li>No access to unrelated files or folders in your Google Drive.</li>
+      <li>No external backend servers, tracking, or third-party data sharing.</li>
+    </ul>
+
+    <footer>
+      <a href="./privacy.html">Privacy Policy</a>
+    </footer>
+  </main>
+</body>
+</html>

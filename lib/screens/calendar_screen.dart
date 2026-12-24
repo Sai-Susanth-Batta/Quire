@@ -6,6 +6,7 @@ import '../models/recurring_rule.dart';
 import '../models/task_item.dart';
 import '../providers/calendar_provider.dart';
 import '../providers/recurring_tasks_provider.dart';
+import '../providers/timetable_provider.dart';
 import '../services/local_task_storage.dart';
 import '../theme/quire_colors.dart';
 import '../theme/quire_theme.dart';
@@ -115,6 +116,12 @@ class CalendarScreen extends StatelessWidget {
           reminderTime: result.reminderTime,
           recurringRuleId: nextRuleId,
         );
+        if (context.mounted) {
+          await context.read<TimetableProvider>().syncLinkedTaskTitle(
+            task.id,
+            result.title,
+          );
+        }
       },
       onRemove: !isPast ? () => calendar.removeUpcomingOrTodayTask(task) : null,
       onDrop: isPast && !task.dropped ? () => calendar.dropTask(task) : null,

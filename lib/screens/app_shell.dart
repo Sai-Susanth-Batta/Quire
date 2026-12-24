@@ -14,6 +14,7 @@ import '../widgets/sync_status_button.dart';
 import 'academics_screen.dart';
 import 'calendar_screen.dart';
 import 'pages_screen.dart';
+import 'timetable_screen.dart';
 import 'today_screen.dart';
 
 /// Responsive shell switching between a slim desktop sidebar (`width >= 800px`)
@@ -26,6 +27,7 @@ class AppShell extends StatelessWidget {
   Widget _screenForTab(QuireTab tab) {
     return switch (tab) {
       QuireTab.today => const TodayScreen(),
+      QuireTab.timetable => const TimetableScreen(),
       QuireTab.academics => const AcademicsScreen(),
       QuireTab.calendar => const CalendarScreen(),
       QuireTab.pages => const PagesScreen(),
@@ -35,7 +37,7 @@ class AppShell extends StatelessWidget {
   double _maxWidthForTab(QuireTab tab) {
     return switch (tab) {
       QuireTab.pages || QuireTab.academics => 1040,
-      QuireTab.calendar => 840,
+      QuireTab.calendar || QuireTab.timetable => 840,
       QuireTab.today => 780,
     };
   }

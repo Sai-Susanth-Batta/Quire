@@ -50,6 +50,7 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
+  flutter_secure_storage: ^11.2.0
 
 flutter_launcher_icons:
   android: "ic_launcher"

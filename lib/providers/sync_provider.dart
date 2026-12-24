@@ -38,6 +38,7 @@ class SyncProvider extends ChangeNotifier {
   bool get isSignedIn => _driveService.isSignedIn;
   bool get isSyncing => _isSyncing;
   bool get needsDesktopConfig => _driveService.needsDesktopConfig;
+  bool get needsOAuthConfig => _driveService.needsOAuthConfig;
   String? get accountEmail => _accountEmail;
   DateTime? get lastSyncedAt => _lastSyncedAt;
   String? get lastSummary => _lastSummary;
@@ -48,7 +49,9 @@ class SyncProvider extends ChangeNotifier {
     _lastSyncedAt = prefs.lastSyncedAt;
     _accountEmail = prefs.driveAccountEmail;
 
-    final restoredEmail = await _driveService.restoreSession();
+    final restoredEmail = await _driveService.restoreSession(
+      fallbackEmail: _accountEmail,
+    );
     if (restoredEmail != null) {
       _accountEmail = restoredEmail;
       _status = SyncStatus.idle;
@@ -56,6 +59,7 @@ class SyncProvider extends ChangeNotifier {
       _notifySafely();
       await syncNow(silentIfSignedOut: true);
     } else {
+      _accountEmail = null;
       _status = SyncStatus.signedOut;
       _notifySafely();
     }
@@ -149,7 +153,13 @@ class SyncProvider extends ChangeNotifier {
         await onRemoteDataDownloaded?.call();
       }
     } on Object catch (error) {
-      _status = SyncStatus.error;
+      if (!_driveService.isSignedIn) {
+        _foregroundTimer?.cancel();
+        _accountEmail = null;
+        _status = SyncStatus.signedOut;
+      } else {
+        _status = SyncStatus.error;
+      }
       _errorMessage = error.toString();
     } finally {
       _isSyncing = false;
@@ -189,6 +199,7 @@ class SyncProvider extends ChangeNotifier {
     _disposed = true;
     _foregroundTimer?.cancel();
     _changeDebounce?.cancel();
+    unawaited(_driveService.dispose());
     super.dispose();
   }
 }

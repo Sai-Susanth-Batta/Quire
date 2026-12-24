@@ -8,6 +8,12 @@ enum QuireTab {
     icon: Icons.wb_sunny_outlined,
     activeIcon: Icons.wb_sunny_rounded,
   ),
+  timetable(
+    label: 'Timetable',
+    accentPhrase: 'daily rhythm',
+    icon: Icons.schedule_outlined,
+    activeIcon: Icons.schedule_rounded,
+  ),
   academics(
     label: 'Academics',
     accentPhrase: 'study hub',

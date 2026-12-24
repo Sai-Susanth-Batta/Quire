@@ -26,8 +26,8 @@ class FloatingPillNav extends StatelessWidget {
         child: Center(
           heightFactor: 1,
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 320),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            constraints: const BoxConstraints(maxWidth: 368),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
             decoration: BoxDecoration(
               color: colors.elevated.withValues(alpha: 0.96),
               borderRadius: BorderRadius.circular(QuireRadius.pill),
@@ -41,13 +41,15 @@ class FloatingPillNav extends StatelessWidget {
               ],
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 for (final tab in QuireTab.values)
-                  _PillIconButton(
-                    tab: tab,
-                    selected: activeTab == tab,
-                    onTap: () => onSelectTab(tab),
+                  Expanded(
+                    child: _PillIconButton(
+                      tab: tab,
+                      selected: activeTab == tab,
+                      onTap: () => onSelectTab(tab),
+                    ),
                   ),
               ],
             ),
@@ -88,7 +90,6 @@ class _PillIconButton extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(QuireRadius.pill),
             child: SizedBox(
-              width: 58,
               height: 44,
               child: Icon(
                 selected ? tab.activeIcon : tab.icon,

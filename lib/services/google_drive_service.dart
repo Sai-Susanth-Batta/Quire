@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/auth_io.dart' as auth_io;
@@ -25,19 +27,25 @@ class DriveAuthException implements Exception {
 /// Manages Google OAuth 2.0 (`drive.file` scope only) and two-way sync between
 /// Quire's local app documents directory and the `Quire/` folder in Drive.
 class GoogleDriveService {
-  GoogleDriveService({Directory? baseDirectory})
-    : _baseDirectoryOverride = baseDirectory;
+  GoogleDriveService({
+    Directory? baseDirectory,
+    FlutterSecureStorage? secureStorage,
+  }) : _baseDirectoryOverride = baseDirectory,
+       _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   static const String rootFolderName = 'Quire';
+  static const String _desktopCredentialsKey = 'quire_windows_oauth';
   static const String _folderMime = 'application/vnd.google-apps.folder';
   static const List<String> _scopes = <String>[drive.DriveApi.driveFileScope];
   static const Duration _skewTolerance = Duration(seconds: 2);
 
   final Directory? _baseDirectoryOverride;
+  final FlutterSecureStorage _secureStorage;
 
   bool _androidInitDone = false;
   GoogleSignInAccount? _androidAccount;
   auth_io.AutoRefreshingAuthClient? _desktopClient;
+  StreamSubscription<auth_io.AccessCredentials>? _credentialUpdatesSub;
   String? _accountEmail;
 
   bool get isSupportedPlatform =>
@@ -53,6 +61,11 @@ class GoogleDriveService {
   bool get needsDesktopConfig =>
       isDesktopPlatform && !OAuthConfig.hasDesktopCredentials;
 
+  bool get needsOAuthConfig =>
+      !kIsWeb &&
+      ((Platform.isAndroid && !OAuthConfig.hasAndroidServerClientId) ||
+          (isDesktopPlatform && !OAuthConfig.hasDesktopCredentials));
+
   Future<Directory> _baseDir() async {
     return _baseDirectoryOverride ?? await getApplicationDocumentsDirectory();
   }
@@ -66,28 +79,39 @@ class GoogleDriveService {
     _androidInitDone = true;
   }
 
-  /// Attempts silent session restore on Android; returns the signed-in email
+  /// Attempts silent session restore on Android (Credential Manager) or desktop
+  /// (saved `AccessCredentials` in secure storage). Returns the signed-in email
   /// if available, otherwise `null` without prompting the user.
-  Future<String?> restoreSession() async {
-    if (kIsWeb || !Platform.isAndroid) {
-      return _accountEmail;
+  Future<String?> restoreSession({String? fallbackEmail}) async {
+    if (kIsWeb) return null;
+
+    if (Platform.isAndroid) {
+      if (!OAuthConfig.hasAndroidServerClientId) {
+        return null;
+      }
+      try {
+        await _ensureAndroidInitialized();
+        final account = await GoogleSignIn.instance
+            .attemptLightweightAuthentication();
+        if (account == null) return null;
+        _androidAccount = account;
+        _accountEmail = account.email;
+        return _accountEmail;
+      } on Object {
+        return null;
+      }
     }
 
-    try {
-      await _ensureAndroidInitialized();
-      final account = await GoogleSignIn.instance
-          .attemptLightweightAuthentication();
-      if (account == null) return null;
-      _androidAccount = account;
-      _accountEmail = account.email;
-      return _accountEmail;
-    } on Object {
-      return null;
+    if (isDesktopPlatform) {
+      return _restoreDesktopSession(fallbackEmail: fallbackEmail);
     }
+
+    return _accountEmail;
   }
 
   /// Signs in interactively via Google Credential Manager (Android) or local
-  /// loopback HTTP OAuth consent flow (Windows/desktop).
+  /// loopback HTTP OAuth consent flow (Windows/desktop). On desktop, restores
+  /// persisted credentials first when available before opening the browser.
   Future<String> signIn() async {
     if (!isSupportedPlatform) {
       throw const DriveAuthException(
@@ -96,6 +120,13 @@ class GoogleDriveService {
     }
 
     if (Platform.isAndroid) {
+      if (!OAuthConfig.hasAndroidServerClientId) {
+        throw const DriveAuthException(
+          'Missing Android server client ID. Pass your Google Cloud Web client ID via '
+          '--dart-define=QUIRE_GOOGLE_ANDROID_SERVER_CLIENT_ID=… when building '
+          '(or configure default_web_client_id via google-services.json).',
+        );
+      }
       await _ensureAndroidInitialized();
       final account = await GoogleSignIn.instance.authenticate(
         scopeHint: _scopes,
@@ -113,7 +144,7 @@ class GoogleDriveService {
       return account.email;
     }
 
-    // Desktop loopback OAuth flow.
+    // Desktop flow: require configured OAuth client ID from --dart-define.
     if (!OAuthConfig.hasDesktopCredentials) {
       throw const DriveAuthException(
         'Missing desktop OAuth Client ID. Pass '
@@ -122,13 +153,15 @@ class GoogleDriveService {
       );
     }
 
-    final clientId = auth_io.ClientId(
-      OAuthConfig.desktopClientId.trim(),
-      OAuthConfig.desktopClientSecret.trim().isEmpty
-          ? null
-          : OAuthConfig.desktopClientSecret.trim(),
+    // Attempt to reuse persisted credentials before prompting in the browser.
+    final restoredEmail = await _restoreDesktopSession(
+      fallbackEmail: _accountEmail,
     );
+    if (restoredEmail != null && _desktopClient != null) {
+      return restoredEmail;
+    }
 
+    final clientId = _buildDesktopClientId();
     final client = await auth_io.clientViaUserConsent(
       clientId,
       _scopes,
@@ -138,8 +171,8 @@ class GoogleDriveService {
       },
     );
 
-    _desktopClient?.close();
-    _desktopClient = client;
+    await _attachDesktopClient(client);
+    await _saveDesktopCredentials(client.credentials);
 
     // Fetch display email via Drive about endpoint (works with drive.file).
     try {
@@ -161,9 +194,218 @@ class GoogleDriveService {
       }
     }
     _androidAccount = null;
+    await _resetDesktopSession(clearPersisted: true);
+    _accountEmail = null;
+  }
+
+  /// Releases in-memory desktop client and refresh listener without deleting
+  /// persisted credentials (so the next app launch stays signed in).
+  Future<void> dispose() async {
+    await _resetDesktopSession(clearPersisted: false);
+  }
+
+  auth_io.ClientId _buildDesktopClientId() {
+    final secret = OAuthConfig.desktopClientSecret.trim();
+    return auth_io.ClientId(
+      OAuthConfig.desktopClientId.trim(),
+      secret.isEmpty ? null : secret,
+    );
+  }
+
+  Future<String?> _restoreDesktopSession({String? fallbackEmail}) async {
+    if (!OAuthConfig.hasDesktopCredentials) {
+      return null;
+    }
+
+    final savedCredentials = await _loadDesktopCredentials();
+    if (savedCredentials == null) {
+      return null;
+    }
+
+    auth_io.AutoRefreshingAuthClient? client;
+    try {
+      client = auth_io.autoRefreshingClient(
+        _buildDesktopClientId(),
+        savedCredentials,
+        http.Client(),
+      );
+      await _attachDesktopClient(client);
+
+      // Exercise the client so expired tokens refresh immediately and revoked
+      // refresh tokens are caught cleanly on startup.
+      final api = drive.DriveApi(client);
+      final about = await api.about.get($fields: 'user(emailAddress)');
+      _accountEmail =
+          about.user?.emailAddress ?? fallbackEmail ?? 'Google Account';
+      return _accountEmail;
+    } on Object catch (error) {
+      if (_isAuthFailure(error)) {
+        await _resetDesktopSession(clearPersisted: true);
+        _accountEmail = null;
+        return null;
+      }
+
+      // On transient network errors (e.g., launching offline), keep the saved
+      // credentials and attached auto-refreshing client intact.
+      if (_desktopClient != null) {
+        _accountEmail = fallbackEmail ?? _accountEmail ?? 'Google Account';
+        return _accountEmail;
+      }
+
+      client?.close();
+      return null;
+    }
+  }
+
+  Future<void> _attachDesktopClient(
+    auth_io.AutoRefreshingAuthClient client,
+  ) async {
+    await _credentialUpdatesSub?.cancel();
+    _credentialUpdatesSub = null;
+    _desktopClient?.close();
+    _desktopClient = client;
+
+    _credentialUpdatesSub = client.credentialUpdates.listen(
+      (auth_io.AccessCredentials updated) {
+        unawaited(_saveDesktopCredentials(updated));
+      },
+      onError: (_) {
+        // Refresh failures are handled when API calls surface them.
+      },
+    );
+  }
+
+  Future<void> _resetDesktopSession({required bool clearPersisted}) async {
+    await _credentialUpdatesSub?.cancel();
+    _credentialUpdatesSub = null;
     _desktopClient?.close();
     _desktopClient = null;
-    _accountEmail = null;
+    if (clearPersisted) {
+      await _clearDesktopCredentials();
+    }
+  }
+
+  Future<void> _saveDesktopCredentials(
+    auth_io.AccessCredentials credentials,
+  ) async {
+    try {
+      final payload = <String, dynamic>{
+        'accessToken': <String, dynamic>{
+          'data': credentials.accessToken.data,
+          'type': credentials.accessToken.type,
+          'expiry': credentials.accessToken.expiry.toUtc().toIso8601String(),
+        },
+        'refreshToken': credentials.refreshToken,
+        'scopes': credentials.scopes,
+      };
+      await _secureStorage.write(
+        key: _desktopCredentialsKey,
+        value: jsonEncode(payload),
+      );
+    } on Object {
+      // Avoid crashing active sync/refresh calls if secure storage fails.
+    }
+  }
+
+  Future<auth_io.AccessCredentials?> _loadDesktopCredentials() async {
+    String? raw;
+    try {
+      raw = await _secureStorage.read(key: _desktopCredentialsKey);
+    } on Object {
+      await _clearDesktopCredentials();
+      return null;
+    }
+
+    if (raw == null || raw.trim().isEmpty) {
+      return null;
+    }
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('OAuth payload is not a JSON object.');
+      }
+
+      final tokenMap = decoded['accessToken'];
+      if (tokenMap is! Map<String, dynamic>) {
+        throw const FormatException('Missing accessToken object.');
+      }
+
+      final data = tokenMap['data'];
+      final type = tokenMap['type'];
+      final expiryRaw = tokenMap['expiry'];
+      final refreshToken = decoded['refreshToken'];
+      final rawScopes = decoded['scopes'];
+
+      if (data is! String ||
+          data.isEmpty ||
+          type is! String ||
+          type.isEmpty ||
+          expiryRaw is! String ||
+          expiryRaw.isEmpty) {
+        throw const FormatException('Incomplete accessToken fields.');
+      }
+
+      final expiry = DateTime.parse(expiryRaw).toUtc();
+      final scopes = rawScopes is List<dynamic>
+          ? rawScopes.whereType<String>().toList()
+          : const <String>[];
+      if (!scopes.contains(drive.DriveApi.driveFileScope)) {
+        throw const FormatException('Saved credentials lack drive.file scope.');
+      }
+
+      final validRefresh = refreshToken is String && refreshToken.isNotEmpty
+          ? refreshToken
+          : null;
+      if (validRefresh == null && expiry.isBefore(DateTime.now().toUtc())) {
+        throw const FormatException('Access token expired with no refresh token.');
+      }
+
+      return auth_io.AccessCredentials(
+        auth_io.AccessToken(type, data, expiry),
+        validRefresh,
+        scopes,
+      );
+    } on Object {
+      // Corrupt or incomplete persisted state: wipe it cleanly so sign-in can recover.
+      await _clearDesktopCredentials();
+      return null;
+    }
+  }
+
+  Future<void> _clearDesktopCredentials() async {
+    try {
+      await _secureStorage.delete(key: _desktopCredentialsKey);
+    } on Object {
+      // Ignore deletion errors if entry does not exist or keystore unavailable.
+    }
+  }
+
+  bool _isAuthFailure(Object error) {
+    if (error is auth_io.AccessDeniedException || error is FormatException) {
+      return true;
+    }
+    if (error is auth_io.ServerRequestFailedException &&
+        (error.statusCode == 400 || error.statusCode == 401)) {
+      return true;
+    }
+    if (error is drive.DetailedApiRequestError && error.status == 401) {
+      return true;
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('invalid_grant') ||
+        text.contains('invalid_client') ||
+        text.contains('token has been expired or revoked');
+  }
+
+  Future<void> _handleDesktopAuthErrorIfNeeded(Object error) async {
+    if (isDesktopPlatform && _isAuthFailure(error)) {
+      await _resetDesktopSession(clearPersisted: true);
+      _accountEmail = null;
+      throw const DriveAuthException(
+        'Google Drive session expired or was revoked. Please sign in again.',
+      );
+    }
   }
 
   Future<({drive.DriveApi api, http.Client? ephemeralClient})>
@@ -213,6 +455,17 @@ class GoogleDriveService {
         'academics',
         parentId: rootId,
       );
+
+      // 0. Sync root-level timetable.json inside Quire/.
+      final timetableCounts = await _syncDirectory(
+        api,
+        localDir: base,
+        remoteFolderId: rootId,
+        allowedNames: const <String>{'timetable.json'},
+        mimeType: 'application/json',
+      );
+      uploaded += timetableCounts.uploaded;
+      downloaded += timetableCounts.downloaded;
 
       // 1. Sync meta/subjects.json and meta/recurring.json (never preferences.json).
       final metaCounts = await _syncDirectory(
@@ -323,6 +576,9 @@ class GoogleDriveService {
         trashedFolders: trashedFolders,
         completedAt: DateTime.now().toUtc(),
       );
+    } on Object catch (error) {
+      await _handleDesktopAuthErrorIfNeeded(error);
+      rethrow;
     } finally {
       session.ephemeralClient?.close();
     }
@@ -349,6 +605,9 @@ class GoogleDriveService {
 
       await api.files.update(drive.File()..trashed = true, subjectFolderId);
       return true;
+    } on Object catch (error) {
+      await _handleDesktopAuthErrorIfNeeded(error);
+      rethrow;
     } finally {
       session.ephemeralClient?.close();
     }

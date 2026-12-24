@@ -9,6 +9,7 @@ import 'providers/pages_provider.dart';
 import 'providers/recurring_tasks_provider.dart';
 import 'providers/sync_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/timetable_provider.dart';
 import 'providers/today_tasks_provider.dart';
 import 'screens/app_shell.dart';
 import 'services/google_drive_service.dart';
@@ -17,6 +18,7 @@ import 'services/local_preferences_service.dart';
 import 'services/local_recurring_storage.dart';
 import 'services/local_subjects_storage.dart';
 import 'services/local_task_storage.dart';
+import 'services/local_timetable_storage.dart';
 import 'services/logical_date_service.dart';
 import 'services/notification_service.dart';
 import 'theme/quire_theme.dart';
@@ -36,6 +38,7 @@ class QuireApp extends StatefulWidget {
     this.recurringStorage,
     this.pagesStorage,
     this.subjectsStorage,
+    this.timetableStorage,
     this.preferencesService,
     this.logicalDateService,
     this.driveService,
@@ -47,6 +50,7 @@ class QuireApp extends StatefulWidget {
   final LocalRecurringStorage? recurringStorage;
   final LocalPagesStorage? pagesStorage;
   final LocalSubjectsStorage? subjectsStorage;
+  final LocalTimetableStorage? timetableStorage;
   final LocalPreferencesService? preferencesService;
   final LogicalDateService? logicalDateService;
   final GoogleDriveService? driveService;
@@ -63,6 +67,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
   late final LocalRecurringStorage _recurringStorage;
   late final LocalPagesStorage _pagesStorage;
   late final LocalSubjectsStorage _subjectsStorage;
+  late final LocalTimetableStorage _timetableStorage;
   late final LocalPreferencesService _prefsService;
   late final GoogleDriveService _driveService;
   late final NotificationService _notificationService;
@@ -74,6 +79,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
   late final CalendarProvider _calendarProvider;
   late final PagesProvider _pagesProvider;
   late final AcademicsProvider _academicsProvider;
+  late final TimetableProvider _timetableProvider;
   late final SyncProvider _syncProvider;
   late final NotificationProvider _notificationProvider;
   bool _reloadingFromRemote = false;
@@ -90,6 +96,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
     _recurringStorage = widget.recurringStorage ?? LocalRecurringStorage();
     _pagesStorage = widget.pagesStorage ?? LocalPagesStorage();
     _subjectsStorage = widget.subjectsStorage ?? LocalSubjectsStorage();
+    _timetableStorage = widget.timetableStorage ?? LocalTimetableStorage();
     _prefsService = widget.preferencesService ?? LocalPreferencesService();
     _driveService = widget.driveService ?? GoogleDriveService();
     _notificationService =
@@ -118,6 +125,10 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
     _academicsProvider = AcademicsProvider(
       storage: _subjectsStorage,
       clock: _dateService.now,
+    );
+    _timetableProvider = TimetableProvider(
+      storage: _timetableStorage,
+      logicalDateService: _dateService,
     );
     _notificationProvider = NotificationProvider(
       notificationService: _notificationService,
@@ -157,6 +168,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
     };
     _pagesProvider.onDataChanged = scheduleSyncIfLocal;
     _academicsProvider.onDataChanged = scheduleSyncIfLocal;
+    _timetableProvider.onDataChanged = scheduleSyncIfLocal;
 
     _themeProvider.initialize();
     _bootstrapData();
@@ -169,6 +181,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
       _calendarProvider.initialize(),
       _pagesProvider.initialize(),
       _academicsProvider.initialize(),
+      _timetableProvider.initialize(),
     ]);
     await _notificationProvider.initialize();
     await _syncProvider.initialize();
@@ -183,6 +196,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
         _calendarProvider.refresh(),
         _pagesProvider.initialize(),
         _academicsProvider.initialize(),
+        _timetableProvider.initialize(),
       ]);
       await _notificationProvider.rescheduleAll();
     } finally {
@@ -214,6 +228,7 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
     _calendarProvider.dispose();
     _pagesProvider.dispose();
     _academicsProvider.dispose();
+    _timetableProvider.dispose();
     _notificationProvider.dispose();
     _syncProvider.dispose();
     super.dispose();
@@ -238,6 +253,9 @@ class _QuireAppState extends State<QuireApp> with WidgetsBindingObserver {
         ChangeNotifierProvider<PagesProvider>.value(value: _pagesProvider),
         ChangeNotifierProvider<AcademicsProvider>.value(
           value: _academicsProvider,
+        ),
+        ChangeNotifierProvider<TimetableProvider>.value(
+          value: _timetableProvider,
         ),
         ChangeNotifierProvider<NotificationProvider>.value(
           value: _notificationProvider,
