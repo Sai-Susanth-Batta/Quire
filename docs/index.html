@@ -1,83 +1,769 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quire — Personal Productivity &amp; Academic Sync</title>
-  <style>
-    :root {
-      --bg: #0e1014;
-      --surface: #161921;
-      --border: #262b36;
-      --text: #e6e8ee;
-      --muted: #9aa3b2;
-      --accent: #7aa2f7;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      padding: 48px 20px;
-    }
-    main {
-      max-width: 720px;
-      margin: 0 auto;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 36px;
-    }
-    h1 { margin-top: 0; font-size: 2rem; letter-spacing: -0.02em; }
-    h2 { margin-top: 28px; font-size: 1.15rem; }
-    p, li { color: var(--muted); }
-    ul { padding-left: 20px; }
-    code {
-      background: #1f2430;
-      color: var(--text);
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 0.92em;
-    }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    footer {
-      margin-top: 32px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-  </style>
+  <title>Quire — Personal Academic &amp; Productivity Workspace</title>
+  <meta
+    name="description"
+    content="Quire is a personal academic and productivity workspace for Windows and Android, synced via your own Google Drive with the restricted drive.file scope."
+  />
+  <meta name="theme-color" content="#0D110F" />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+
+  <!-- Fonts: Cormorant Garamond (editorial italic), Plus Jakarta Sans (UI), JetBrains Mono (data) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <main>
-    <h1>Quire</h1>
-    <p>
-      Quire is a personal cross-platform productivity and academic tracking application
-      for Windows and Android. It helps manage daily tasks, recurring schedules, Markdown
-      notes, class timetables, and study PDFs across devices.
-    </p>
+  <div class="bg-wash" aria-hidden="true"></div>
 
-    <h2>Google Drive Synchronization</h2>
-    <p>
-      Quire optionally connects to your Google Drive to keep your data synchronized
-      between desktop and mobile devices. It requests only the minimal
-      <code>https://www.googleapis.com/auth/drive.file</code> scope, which limits
-      access strictly to files and folders created or explicitly managed by Quire
-      inside the <code>Quire/</code> folder.
-    </p>
-    <ul>
-      <li>Two-way sync for tasks, notes, timetables, and academic resources.</li>
-      <li>No access to unrelated files or folders in your Google Drive.</li>
-      <li>No external backend servers, tracking, or third-party data sharing.</li>
-    </ul>
+  <!-- Navigation -->
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="Quire home">
+        <img src="./favicon.svg" alt="" width="30" height="30" />
+        <span class="brand-wordmark">Quire</span>
+      </a>
 
-    <footer>
-      <a href="./privacy.html">Privacy Policy</a>
-    </footer>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#sync-privacy">Sync &amp; Privacy</a>
+        <a href="#mcp">AI &amp; MCP</a>
+        <a href="./privacy.html">Privacy Policy</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button
+          id="theme-toggle"
+          type="button"
+          class="icon-btn"
+          aria-pressed="false"
+          aria-label="Switch to Mist Forest light theme"
+        >
+          <svg class="theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span id="theme-label" class="theme-label">Light</span>
+        </button>
+
+        <a
+          class="icon-btn"
+          href="https://github.com/Sai-Susanth-Batta/Quire"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Quire on GitHub"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-1.05-.01-1.91-2.78.62-3.37-1.2-3.37-1.2-.45-1.19-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.64-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.72 0 0 .84-.28 2.75 1.05a9.35 9.35 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.42.2 2.46.1 2.72.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"></path>
+          </svg>
+          <span class="theme-label">GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            Personal use &middot; Local-first &middot; <code class="mono" style="font-size:0.95em;">drive.file</code>
+          </span>
+
+          <h1 class="hero-title">
+            Quiet structure for coursework and <span class="editorial">daily flow.</span>
+          </h1>
+
+          <p class="hero-tagline">
+            A personal academic &amp; productivity workspace built for my own use on Windows and Android, synced via my Google Drive. Single-user, local-first, and free of third-party servers.
+          </p>
+
+          <div class="platform-row" aria-label="Supported platforms">
+            <span class="badge-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 5.5 10.5 4.4v7H3v-5.9Zm8.5-1.2L21 3v8.4h-9.5V4.3ZM3 12.6h7.5v7L3 18.5v-5.9Zm8.5 0H21V21l-9.5-1.3v-7.1Z"></path>
+              </svg>
+              Windows Desktop
+            </span>
+            <span class="badge-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="6" y="2" width="12" height="20" rx="3"></rect>
+                <line x1="12" y1="18" x2="12.01" y2="18"></line>
+              </svg>
+              Android Mobile
+            </span>
+            <span class="badge-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2 2 7l10 5 10-5-10-5Z"></path>
+                <path d="m2 17 10 5 10-5"></path>
+                <path d="m2 12 10 5 10-5"></path>
+              </svg>
+              Built with Flutter
+            </span>
+          </div>
+
+          <div class="hero-ctas">
+            <a href="#features" class="btn btn-primary">
+              Explore Features
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6"></path>
+              </svg>
+            </a>
+            <a href="./privacy.html" class="btn btn-secondary">
+              View Privacy Policy
+            </a>
+          </div>
+        </div>
+
+        <!-- Interactive App Preview -->
+        <div class="preview-shell" aria-label="Interactive Quire workspace preview">
+          <div class="preview-rail" role="tablist" aria-label="Preview workspace tabs">
+            <img class="rail-logo" src="./favicon.svg" alt="" width="28" height="28" />
+            <button type="button" class="rail-btn" role="tab" data-tab="today" aria-selected="false" aria-controls="panel-today" title="Today" aria-label="Today preview">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v1m0 16v1M3 12h1m16 0h1"></path></svg>
+            </button>
+            <button type="button" class="rail-btn" role="tab" data-tab="timetable" aria-selected="true" aria-controls="panel-timetable" title="Timetable" aria-label="Timetable preview">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M3 10h18M9 4v16"></path></svg>
+            </button>
+            <button type="button" class="rail-btn" role="tab" data-tab="academics" aria-selected="false" aria-controls="panel-academics" title="Academics" aria-label="Academics preview">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"></path></svg>
+            </button>
+            <button type="button" class="rail-btn" role="tab" data-tab="pages" aria-selected="false" aria-controls="panel-pages" title="Pages" aria-label="Pages preview">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6"></path></svg>
+            </button>
+            <div class="rail-spacer" aria-hidden="true"></div>
+            <button type="button" class="rail-btn" role="tab" data-tab="sync" aria-selected="false" aria-controls="panel-sync" title="Drive Sync" aria-label="Sync preview">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.4L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 15.5 6.4L21 16"></path><path d="M21 21v-5h-5"></path></svg>
+            </button>
+          </div>
+
+          <div class="preview-body">
+            <!-- Tab Panel: Today -->
+            <div id="panel-today" class="preview-panel" role="tabpanel" hidden>
+              <div class="preview-topbar">
+                <div class="preview-heading">
+                  <strong>Today</strong>
+                  <span>daily queue</span>
+                </div>
+                <span class="preview-meta">4:00 AM reset</span>
+              </div>
+
+              <div id="preview-past-banner" class="past-banner">
+                <div class="past-banner-copy">
+                  <strong id="past-banner-title">1 unfinished from yesterday</strong>
+                  <span id="past-banner-task">Revise graph traversal notes</span>
+                </div>
+                <div class="past-banner-actions">
+                  <button id="past-move-btn" type="button" class="mini-pill-btn accent">Move to Today</button>
+                  <button id="past-drop-btn" type="button" class="mini-pill-btn">Drop</button>
+                </div>
+              </div>
+
+              <form id="preview-task-form" class="preview-add-row" autocomplete="off">
+                <label for="preview-task-input" class="sr-only">Add sample task</label>
+                <input id="preview-task-input" class="preview-input" type="text" placeholder="Quick-add a task for Today..." maxlength="60" />
+                <button type="submit" class="mini-pill-btn accent">Add</button>
+              </form>
+
+              <div id="preview-today-list" class="preview-task-stack" aria-live="polite"></div>
+
+              <p id="preview-today-note" class="preview-footnote">
+                Interactive demo &mdash; tasks added from Academics <code>+ Read</code> appear here too.
+              </p>
+            </div>
+
+            <!-- Tab Panel: Timetable -->
+            <div id="panel-timetable" class="preview-panel" role="tabpanel">
+              <div class="preview-topbar">
+                <div class="preview-heading">
+                  <strong>Timetable</strong>
+                  <span>interactive preview</span>
+                </div>
+                <span class="preview-meta">4:00 AM reset</span>
+              </div>
+
+              <div class="preview-controls">
+                <div class="segmented" role="group" aria-label="Timetable view mode">
+                  <button id="mode-class" type="button" class="seg-btn" aria-pressed="true">Class</button>
+                  <button id="mode-personal" type="button" class="seg-btn" aria-pressed="false">Personal</button>
+                </div>
+                <button id="holiday-toggle" type="button" class="holiday-toggle" aria-pressed="false">
+                  Holiday: Off
+                </button>
+              </div>
+
+              <div id="preview-slots" class="preview-list" aria-live="polite">
+                <div class="slot-card">
+                  <div class="slot-time">09:00<br />10:00</div>
+                  <div>
+                    <p class="slot-title">Data Structures</p>
+                    <p class="slot-sub">Lecture &middot; Room LH-204</p>
+                  </div>
+                  <span class="tag tag-accent">lecture</span>
+                </div>
+                <div class="slot-card cancelled">
+                  <div class="slot-time">11:00<br />12:00</div>
+                  <div>
+                    <p class="slot-title">Linear Algebra</p>
+                    <p class="slot-sub">Override applied for today</p>
+                  </div>
+                  <span class="tag tag-danger">cancelled</span>
+                </div>
+                <div class="slot-card">
+                  <div class="slot-time">14:00<br />16:00</div>
+                  <div>
+                    <p class="slot-title">Systems Lab</p>
+                    <p class="slot-sub">Lab &middot; CS-108 &middot; Group B</p>
+                  </div>
+                  <span class="tag">lab</span>
+                </div>
+              </div>
+
+              <div class="preview-tasks">
+                <div class="preview-tasks-label">
+                  <span>TODAY&rsquo;S QUEUE</span>
+                  <span>tap to toggle</span>
+                </div>
+                <button type="button" class="mini-task" role="checkbox" aria-checked="false">
+                  <span class="mini-check" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"></path></svg>
+                  </span>
+                  <span class="mini-task-text">Submit OS assignment before midnight</span>
+                  <span class="tag">due 23:59</span>
+                </button>
+                <button type="button" class="mini-task" role="checkbox" aria-checked="true">
+                  <span class="mini-check" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"></path></svg>
+                  </span>
+                  <span class="mini-task-text">Upload Discrete Math syllabus link</span>
+                  <span class="tag tag-accent">synced</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab Panel: Academics -->
+            <div id="panel-academics" class="preview-panel" role="tabpanel" hidden>
+              <div class="preview-topbar">
+                <div class="preview-heading">
+                  <strong>Academics</strong>
+                  <span>study hub</span>
+                </div>
+                <span class="preview-meta">Drive Trash safe</span>
+              </div>
+
+              <div class="segmented" role="group" aria-label="Filter preview subjects">
+                <button type="button" class="seg-btn subject-btn" data-subject="cs" aria-pressed="true">CS Systems</button>
+                <button type="button" class="seg-btn subject-btn" data-subject="math" aria-pressed="false">Linear Algebra</button>
+              </div>
+
+              <div id="preview-academic-content" class="academic-stack" aria-live="polite"></div>
+
+              <p id="preview-toast" class="preview-toast" aria-live="polite" hidden></p>
+            </div>
+
+            <!-- Tab Panel: Pages -->
+            <div id="panel-pages" class="preview-panel" role="tabpanel" hidden>
+              <div class="preview-topbar">
+                <div class="preview-heading">
+                  <strong class="editorial" style="font-size:1.35rem; font-weight:600;">Pages</strong>
+                  <span>markdown notes</span>
+                </div>
+                <button id="preview-new-page" type="button" class="mini-pill-btn">+ New page</button>
+              </div>
+
+              <div id="preview-page-tabs" class="page-chip-row" role="group" aria-label="Sample note pages"></div>
+
+              <div class="page-editor-card">
+                <label for="preview-page-title" class="sr-only">Note page title</label>
+                <input id="preview-page-title" class="page-title-input" type="text" maxlength="48" />
+                <label for="preview-page-body" class="sr-only">Note page Markdown content</label>
+                <textarea id="preview-page-body" class="page-textarea" rows="4" spellcheck="false"></textarea>
+              </div>
+
+              <div class="page-rendered">
+                <div class="preview-tasks-label">
+                  <span>LINK PREVIEW</span>
+                  <span>pages/&lt;uuid&gt;.md</span>
+                </div>
+                <div id="preview-page-links" class="rendered-links"></div>
+              </div>
+            </div>
+
+            <!-- Tab Panel: Sync -->
+            <div id="panel-sync" class="preview-panel" role="tabpanel" hidden>
+              <div class="preview-topbar">
+                <div class="preview-heading">
+                  <strong>Drive Sync</strong>
+                  <span>status</span>
+                </div>
+                <span class="preview-meta">drive.file</span>
+              </div>
+
+              <div class="sync-status-card">
+                <div class="sync-status-top">
+                  <div>
+                    <strong id="sync-state-label">Synced</strong>
+                    <p id="sync-state-sub" class="slot-sub">Last synced just now &middot; Quire/</p>
+                  </div>
+                  <button id="preview-sync-btn" type="button" class="mini-pill-btn accent">Sync Now</button>
+                </div>
+                <div class="sync-mini-list">
+                  <div class="sync-mini-row"><span>timetable.json</span><span class="tag tag-accent">ok</span></div>
+                  <div class="sync-mini-row"><span>meta/subjects.json</span><span class="tag tag-accent">ok</span></div>
+                  <div class="sync-mini-row"><span>tasks/today.json</span><span class="tag tag-accent">ok</span></div>
+                  <div class="sync-mini-row"><span>pages/*.md</span><span class="tag tag-accent">ok</span></div>
+                </div>
+              </div>
+
+              <p class="preview-footnote">
+                Local-first mirror inside my own Google Drive. No analytics, ads, or external backend database.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature Bento Grid -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <span class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            Everything in one calm workspace
+          </span>
+          <h2 class="section-title">
+            Designed around how semesters <span class="editorial">actually move.</span>
+          </h2>
+          <p class="section-lead">
+            From late-night study sessions past midnight to recurring lab schedules, textbook PDFs, and Markdown notes—Quire keeps everything local-first, organized, and cleanly synced.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- 1. Daily Tasks & 4:00 AM Rollover -->
+          <article class="bento-card span-7" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+              </svg>
+            </div>
+            <h3>Daily Tasks &amp; 4:00 AM Rollover</h3>
+            <p>
+              Quire opens directly onto Today&rsquo;s list—and treats <strong>4:00 AM</strong> as the start of a new day so late-night work never splits awkwardly across midnight.
+            </p>
+            <ul class="bento-list">
+              <li>Push unfinished past tasks forward to Today or pick any future date.</li>
+              <li>Safe archiving &amp; dropping preserves complete task history without clutter.</li>
+              <li>Deadlines, reminder times, recurring rules, and full month/week calendar view.</li>
+            </ul>
+            <div class="rollover-mock" aria-hidden="true">
+              <div class="rollover-info">
+                <strong>2 unfinished tasks from yesterday</strong>
+                <span>logical day resets at 04:00</span>
+              </div>
+              <div class="rollover-actions">
+                <span class="chip chip-accent">Move to Today</span>
+                <span class="chip">Pick Date</span>
+                <span class="chip">Drop</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2. Smart Academic Timetable -->
+          <article class="bento-card span-5" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="17" rx="3"></rect>
+                <path d="M3 10h18M9 4v17M15 4v17"></path>
+              </svg>
+            </div>
+            <h3>Smart Academic Timetable</h3>
+            <p>
+              Switch cleanly between your recurring weekly <strong>Class</strong> schedule (Mon–Sun) and time-boxed <strong>Personal</strong> blocks linked straight to Quire tasks.
+            </p>
+            <ul class="bento-list">
+              <li>Room numbers and course/faculty notes for every slot.</li>
+              <li>One-tap <strong>Holiday</strong> toggle without editing recurring classes.</li>
+              <li>Per-date cancel/restore overrides &amp; automatic conflict detection.</li>
+            </ul>
+            <div class="chip-row" aria-hidden="true">
+              <span class="tag tag-accent">lecture</span>
+              <span class="tag">lab</span>
+              <span class="tag">tutorial</span>
+              <span class="tag">seminar</span>
+            </div>
+          </article>
+
+          <!-- 3. Built-in PDF Reader -->
+          <article class="bento-card span-5" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"></path>
+                <path d="M9 7h6M9 11h4"></path>
+              </svg>
+            </div>
+            <h3>Built-in PDF Reader</h3>
+            <p>
+              Open textbooks and lecture slides directly inside Quire without app-switching. Smooth continuous scrolling automatically saves your last read page.
+            </p>
+            <div class="pdf-mock" aria-hidden="true">
+              <div class="pdf-mock-top">
+                <strong>C Programming: A Modern Approach</strong>
+                <span>p. 164 / 620</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <div class="pdf-mock-actions">
+                <span class="chip chip-accent">Resume</span>
+                <span class="chip">+ Read task</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- 4. Subjects & Syllabus Management -->
+          <article class="bento-card span-4" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </div>
+            <h3>Subjects &amp; Syllabus</h3>
+            <p>
+              Organize coursework by subject with quick add, archive, and delete flows—plus dedicated syllabus and resource link lists per course.
+            </p>
+            <p>
+              Deleting a subject moves its Drive folder safely to <strong>Google Drive Trash</strong> instead of permanently erasing files.
+            </p>
+          </article>
+
+          <!-- 5. Markdown Note Pages & Search -->
+          <article class="bento-card span-3" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path>
+                <path d="M14 2v6h6M8 13h8M8 17h5"></path>
+              </svg>
+            </div>
+            <h3>Note <span class="editorial">Pages</span> &amp; Search</h3>
+            <p>
+              Write lightweight Markdown notes with clickable links and search across tasks, pages, PDFs, and syllabus URLs instantly.
+            </p>
+            <div class="note-preview" aria-hidden="true">
+              <div class="note-preview-title">Exam Prep Notes</div>
+              <div class="note-preview-line">Review <span>Lecture 08 slides</span></div>
+            </div>
+          </article>
+
+          <!-- 6. Two-Way Google Drive Sync -->
+          <article class="bento-card span-5" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-15.5-6.4L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M3 12a9 9 0 0 0 15.5 6.4L21 16"></path>
+                <path d="M21 21v-5h-5"></path>
+              </svg>
+            </div>
+            <h3>Two-Way Google Drive Sync</h3>
+            <p>
+              Human-readable files inside your own <code class="mono">Quire/</code> folder using the restricted <code class="mono">drive.file</code> scope—no third-party database holding your data.
+            </p>
+            <div class="sync-cadence">
+              <div class="cadence-box">
+                <strong>10 min</strong>
+                <span>Active foreground sync</span>
+              </div>
+              <div class="cadence-box">
+                <strong>15 min</strong>
+                <span>Background sync + manual trigger</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- 7. Local Notifications -->
+          <article class="bento-card span-3" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+              </svg>
+            </div>
+            <h3>Local Notifications</h3>
+            <p>
+              Stay ahead with on-device deadline and reminder alerts, plus next-morning reminders for unfinished tasks carried over from the day before.
+            </p>
+          </article>
+
+          <!-- 8. Thoughtful Cross-Platform Design -->
+          <article class="bento-card span-4" data-reveal>
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="3" width="15" height="12" rx="2"></rect>
+                <rect x="14" y="10" width="8" height="11" rx="2"></rect>
+              </svg>
+            </div>
+            <h3>Cross-Platform <span class="editorial">craft.</span></h3>
+            <p>
+              Adaptive navigation puts a slim left sidebar on Windows and a floating bottom navigation bar on Android. Paired with Obsidian Sage &amp; Mist Forest themes and <em>Cormorant Garamond</em> editorial accents.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- How Sync & Privacy Work -->
+    <section id="sync-privacy" class="section">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <span class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            Open files &middot; Zero middleman
+          </span>
+          <h2 class="section-title">
+            Your workspace lives in <span class="editorial">your Drive.</span>
+          </h2>
+          <p class="section-lead">
+            Quire is built exclusively for personal use&mdash;every task, page, timetable, and PDF is stored locally first and mirrored as plain JSON, Markdown, and PDF files inside a single folder you own and can inspect or export anytime.
+          </p>
+        </div>
+
+        <div class="sync-layout">
+          <div class="panel-card" data-reveal>
+            <div class="panel-card-header">
+              <h3>Google Drive Folder Layout</h3>
+              <span class="tag tag-accent">human-readable</span>
+            </div>
+
+            <div class="tree" role="region" aria-label="Quire Google Drive folder structure">
+              <div class="tree-row">
+                <span class="tree-dir">Quire/</span>
+                <span class="tree-note">dedicated root folder</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">├── </span>timetable.json</span>
+                <span class="tree-note">weekly slots, holidays, overrides</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">├── </span><span class="tree-dir">meta/</span></span>
+                <span class="tree-note">workspace metadata</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">│   ├── </span>subjects.json</span>
+                <span class="tree-note">subjects, links, PDF bookmarks</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">│   └── </span>recurring.json</span>
+                <span class="tree-note">daily &amp; weekly task rules</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">├── </span><span class="tree-dir">tasks/</span></span>
+                <span class="tree-note">one file per logical day</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">│   └── </span>YYYY-MM-DD.json</span>
+                <span class="tree-note">conflict-friendly daily queue</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">├── </span><span class="tree-dir">pages/</span></span>
+                <span class="tree-note">individual note files</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">│   └── </span>&lt;page-uuid&gt;.md</span>
+                <span class="tree-note">portable Markdown notes</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">└── </span><span class="tree-dir">academics/</span></span>
+                <span class="tree-note">course materials</span>
+              </div>
+              <div class="tree-row">
+                <span class="tree-path"><span class="tree-branch">&nbsp;&nbsp;&nbsp;&nbsp;└── </span>&lt;subject-id&gt;/*.pdf</span>
+                <span class="tree-note">textbooks &amp; lecture PDFs</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card" data-reveal>
+            <div class="panel-card-header">
+              <h3>Restricted Scope &amp; Privacy</h3>
+              <span class="tag">no external DB</span>
+            </div>
+
+            <div class="privacy-flow" aria-hidden="true">
+              <div class="flow-node">
+                <strong>Windows / Android</strong>
+                <span>Local-first files</span>
+              </div>
+              <span class="flow-arrow">&harr;</span>
+              <div class="flow-node">
+                <strong>Google Drive</strong>
+                <span>Only Quire/ folder</span>
+              </div>
+            </div>
+
+            <div class="scope-pill">https://www.googleapis.com/auth/drive.file</div>
+
+            <ul class="privacy-points">
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                <span>Quire only sees and manages files it creates inside <code class="mono">Quire/</code>—never the rest of your Drive, Gmail, or Calendar.</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                <span>OAuth tokens stay inside OS secure storage, with no analytics trackers, ads, or third-party data sharing.</span>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                <span>Revoke access anytime from Google Account permissions, or delete the <code class="mono">Quire/</code> folder directly.</span>
+              </li>
+            </ul>
+
+            <div>
+              <a class="inline-link" href="./privacy.html">Read the full Privacy Policy &rarr;</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI / MCP Server Section -->
+    <section id="mcp" class="section">
+      <div class="container">
+        <div class="mcp-card" data-reveal>
+          <div class="mcp-top">
+            <div>
+              <span class="eyebrow">
+                <span class="eyebrow-dot" aria-hidden="true"></span>
+                Companion MCP Server &middot; Cloudflare Workers
+              </span>
+              <h2 class="section-title" style="margin-bottom: 12px;">
+                Manage Quire through <span class="editorial">your AI assistant.</span>
+              </h2>
+              <p class="section-lead">
+                Paired with the stateless <code class="mono">quire-mcp-worker</code> Model Context Protocol server, Quire lets compatible AI assistants work directly with the same <code class="mono">Quire/</code> Google Drive folder—no extra database required.
+              </p>
+
+              <ul class="mcp-capabilities">
+                <li>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                  Inspect daily timetables &amp; slots
+                </li>
+                <li>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                  Toggle holidays for any date
+                </li>
+                <li>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                  Cancel or restore single classes
+                </li>
+                <li>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                  Create, update &amp; complete tasks
+                </li>
+                <li>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                  Edit Markdown note pages
+                </li>
+                <li>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"></path></svg>
+                  Add links &amp; upload PDFs from URLs
+                </li>
+              </ul>
+            </div>
+
+            <div class="prompt-card" aria-label="Example MCP assistant workflow">
+              <div class="prompt-header">
+                <span>POST /mcp</span>
+                <span>API-key gated</span>
+              </div>
+              <div class="prompt-bubble prompt-user">
+                &ldquo;Tomorrow&rsquo;s Linear Algebra lecture is cancelled. Block 11:00–12:00 to finish my lab report and mark it as replacing that class.&rdquo;
+              </div>
+              <div class="prompt-bubble prompt-reply">
+                Called <code>cancel_class_for_date</code> and <code>upsert_personal_block</code> on <code>timetable.json</code>. Both Windows and Android pick up the override on the next sync.
+              </div>
+            </div>
+          </div>
+
+          <div class="mcp-tools-section">
+            <div class="filter-bar">
+              <span class="mono" style="font-size:0.78rem; color:var(--muted);">22 tools exposed by quire-mcp-worker</span>
+              <div class="filter-pills" role="group" aria-label="Filter MCP tools by category">
+                <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">All (22)</button>
+                <button type="button" class="filter-pill" data-filter="timetable" aria-pressed="false">Timetable (8)</button>
+                <button type="button" class="filter-pill" data-filter="tasks" aria-pressed="false">Tasks (5)</button>
+                <button type="button" class="filter-pill" data-filter="pages" aria-pressed="false">Pages &amp; Links (5)</button>
+                <button type="button" class="filter-pill" data-filter="drive" aria-pressed="false">Drive (4)</button>
+              </div>
+            </div>
+
+            <div class="tool-grid">
+              <span class="tool-pill" data-category="timetable">get_timetable_day</span>
+              <span class="tool-pill" data-category="timetable">list_class_slots</span>
+              <span class="tool-pill" data-category="timetable">upsert_class_slot</span>
+              <span class="tool-pill" data-category="timetable">delete_class_slot</span>
+              <span class="tool-pill" data-category="timetable">set_holiday</span>
+              <span class="tool-pill" data-category="timetable">upsert_personal_block</span>
+              <span class="tool-pill" data-category="timetable">cancel_class_for_date</span>
+              <span class="tool-pill" data-category="timetable">restore_class_for_date</span>
+
+              <span class="tool-pill" data-category="tasks">list_tasks</span>
+              <span class="tool-pill" data-category="tasks">create_task</span>
+              <span class="tool-pill" data-category="tasks">update_task</span>
+              <span class="tool-pill" data-category="tasks">complete_task</span>
+              <span class="tool-pill" data-category="tasks">trash_task</span>
+
+              <span class="tool-pill" data-category="pages">list_pages</span>
+              <span class="tool-pill" data-category="pages">upsert_page</span>
+              <span class="tool-pill" data-category="pages">list_links</span>
+              <span class="tool-pill" data-category="pages">add_link</span>
+              <span class="tool-pill" data-category="pages">remove_link</span>
+
+              <span class="tool-pill" data-category="drive">list_drive_files</span>
+              <span class="tool-pill" data-category="drive">rename_file</span>
+              <span class="tool-pill" data-category="drive">trash_file</span>
+              <span class="tool-pill" data-category="drive">upload_pdf_from_url</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <a href="#top" class="brand" aria-label="Quire home">
+          <img src="./favicon.svg" alt="" width="24" height="24" />
+          <span class="brand-wordmark" style="font-size:1.45rem;">Quire</span>
+        </a>
+        <p class="footer-copy">&copy; 2026 Sai Susanth Batta. Built for personal use on Windows &amp; Android (not a commercial service).</p>
+      </div>
+
+      <div class="footer-links">
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="https://github.com/Sai-Susanth-Batta/Quire" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="#features">Features</a>
+        <a href="#sync-privacy">Sync &amp; Privacy</a>
+        <a href="#mcp">AI &amp; MCP</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./script.js"></script>
 </body>
 </html>

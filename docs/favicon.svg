@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#0D110F"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" stroke="#86EFAC" stroke-opacity="0.22" stroke-width="1.5"/>
+  <!-- Outer layered sage Q ring -->
+  <ellipse cx="30" cy="31" rx="18" ry="19.5" fill="#4C936E"/>
+  <ellipse cx="30" cy="31" rx="15.2" ry="17" fill="#77B996"/>
+  <ellipse cx="30" cy="31" rx="12.6" ry="14.6" fill="#CFE9DA"/>
+  <ellipse cx="30" cy="31" rx="10" ry="12.2" fill="#2A5840"/>
+  <ellipse cx="30" cy="31" rx="7.6" ry="10" fill="#0D110F"/>
+  <!-- Fountain pen nib tail -->
+  <path d="M26 39 C31 34, 38 35, 42 40.5 L39 44 C35.5 40, 30.5 38.5, 26 39 Z" fill="#86EFAC"/>
+  <path d="M40.5 39.2 L52.5 49.5 C47.5 49.5, 43 49.2, 39.5 46.5 L37.8 42 Z" fill="#ECF2EE"/>
+  <path d="M43.2 43.2 L50.8 48.8" stroke="#0D110F" stroke-width="1.4" stroke-linecap="round"/>
+  <circle cx="42.6" cy="42.8" r="1.4" fill="#0D110F"/>
+</svg>
