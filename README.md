@@ -1,111 +1,127 @@
 # Quire
 
-A cross-platform Flutter productivity and academic companion app for **Android** and **Windows**, featuring two-way Google Drive synchronization, built-in PDF viewing, custom dark-mode branding, and scheduled local notifications.
+A cross-platform personal productivity and academic workspace built with **Flutter** for **Windows** and **Android**, featuring two-way **Google Drive** synchronization, a built-in PDF reader, timetable management, and an accompanying **Cloudflare Worker MCP server** for AI assistant integration.
 
-> **Built in [Google Antigravity](https://antigravity.google).**
+- **Website:** [https://sai-susanth-batta.github.io/Quire/](https://sai-susanth-batta.github.io/Quire/)
+- **Privacy Policy:** [https://sai-susanth-batta.github.io/Quire/privacy.html](https://sai-susanth-batta.github.io/Quire/privacy.html)
 
 ---
 
 ## Features
 
-- **Cross-Platform (Android & Windows):** Single Flutter codebase compiled natively to an Android release APK and a Windows desktop executable (`quire.exe`).
-- **Two-Way Google Drive Sync:** Uses the minimal `drive.file` scope to store and sync data inside a dedicated `Quire/` folder in Google Drive (with Trash-on-delete so removed items go to Drive Trash instead of being permanently erased).
-- **Local Notifications:** Scheduled reminders and morning check-ins powered by `flutter_local_notifications` (including native Windows toast notifications via `flutter_local_notifications_windows`).
-- **Built-in PDF Viewer:** Integrated document reading via `pdfrx`.
-- **Academic & Task Tracking:** Dedicated screens for Today's Tasks, Calendar, Academics, and Pages using `provider` state management.
-- **Custom Branding:** Adaptive Android launcher icons and Windows `.ico` assets generated with `flutter_launcher_icons`.
+### Daily Tasks & Task Calendar
+- **4:00 AM Daily Reset:** Opens on a clean daily to-do list that rolls over at 4:00 AM, with options to push unfinished tasks forward.
+- **Task Calendar & Recurring Tasks:** Browse tasks by date and schedule recurring tasks.
+- **Deadlines, Reminders & History:** Set optional deadlines and reminder times, toggle completion, and safely drop/archive tasks without losing history.
+
+### Timetable & Academic Management
+- **Recurring Class Timetable:** Manage weekly class slots (Monday–Sunday) with room numbers, faculty/course notes, and slot types (`lecture`, `lab`, `tutorial`, `seminar`).
+- **Holidays & Per-Date Overrides:** Toggle holidays for specific dates or cancel/restore individual class occurrences without modifying the recurring schedule.
+- **Personal Time Blocks:** Schedule personal blocks on specific dates with automatic conflict detection against active classes and optional task linking.
+- **Subjects & Resource Links:** Add, archive, or delete academic subjects (moves deleted folders to Drive Trash) and organize syllabus/resource links per subject.
+
+### Notes, Search & Built-in PDF Viewer
+- **Markdown Note Pages:** Create and edit Markdown pages for notes, text, and links.
+- **Built-in PDF Viewer:** Open academic PDFs directly inside the app with automatic resume from the last read page and quick read-task creation.
+- **Workspace Search:** Quickly search across tasks, pages, and academic content.
+
+### Two-Way Google Drive Sync
+- **Scoped Access:** Uses Google's restricted `https://www.googleapis.com/auth/drive.file` scope so Quire only accesses files and folders it creates.
+- **Automatic & Manual Sync:** Syncs every **10 minutes** while active, every **15 minutes** in the background, plus on-demand manual sync.
+- **Safe Deletions:** Deleting subjects or files moves them to Google Drive Trash rather than permanently erasing them.
+
+### Local Notifications
+- **Deadline & Reminder Alerts:** Timely local notifications for upcoming task deadlines and scheduled reminders.
+- **Next-Morning Follow-ups:** Morning reminders for unfinished tasks carried over from the previous day.
+
+### Design & Cross-Platform UX
+- **Adaptive Layout:** Bottom navigation bar on Android and a collapsible left sidebar on Windows.
+- **Theming & Typography:** Dual themes with Light and Dark mode toggles and *Cormorant Garamond* typographic accents.
+
+### AI Assistant Integration (`quire-mcp-worker`)
+- **Cloudflare Worker MCP Server:** Exposes Quire's Google Drive workspace over Model Context Protocol (MCP) for seamless AI assistant access.
+- **Supported Operations:**
+  - Read, create, update, complete, and archive tasks.
+  - Inspect daily timetables, manage recurring class slots, toggle holidays, cancel/restore single classes, and schedule personal blocks.
+  - Create and update Markdown note pages.
+  - Manage subject resource/syllabus links.
+  - List, rename, trash Drive files, and upload PDFs directly from URLs into subject folders.
+
+---
+
+## Google Drive Workspace Structure
+
+Quire stores all synced data cleanly inside a single `Quire/` root folder in Google Drive:
+
+```text
+Quire/
+├── timetable.json          # Recurring class slots, holidays, overrides, personal blocks
+├── tasks/
+│   └── YYYY-MM-DD.json     # Daily task lists
+├── pages/
+│   └── <page-id>.md        # Markdown note pages
+├── meta/
+│   └── subjects.json       # Subject metadata and syllabus/resource links
+└── academics/
+    └── <subject-id>/       # Subject PDFs and study files
+```
 
 ---
 
 ## Tech Stack
 
-| Category | Packages / Tools |
-|---|---|
-| **Framework** | Flutter (Dart `^3.14.3`) |
-| **Environment** | Google Antigravity, VS Code |
-| **State Management** | `provider` |
-| **Cloud & Auth** | `googleapis`, `googleapis_auth`, `google_sign_in`, `http` |
-| **Notifications** | `flutter_local_notifications`, `timezone`, `flutter_timezone` |
-| **Documents & Files** | `pdfrx`, `file_picker`, `path_provider` |
-| **UI & Utilities** | `material_ui`, `google_fonts`, `intl`, `uuid`, `url_launcher` |
-| **Branding** | `flutter_launcher_icons` |
+- **App Framework:** Flutter (Windows & Android)
+- **Cloud Storage & Auth:** Google Drive API (`drive.file` scope), Google OAuth 2.0, `FlutterSecureStorage`
+- **MCP Backend:** Cloudflare Workers (`quire-mcp-worker`)
+- **Static Docs:** GitHub Pages (`/docs`)
 
 ---
 
-## Prerequisites
+## Configuration & Building
 
-- **Flutter SDK** with Dart `^3.14.3`
-- **Android:** Standard Flutter Android toolchain
-- **Windows:** Visual Studio Build Tools with:
-  - **Desktop development with C++** workload
-  - **C++ ATL for x64/x86 (Latest MSVC)** *(required by `flutter_local_notifications_windows`)*
+OAuth credentials are never hardcoded in source files. They are read at compile time via `String.fromEnvironment(...)` from a gitignored local JSON file (`config/oauth.local.json`).
 
----
+### 1. Create `config/oauth.local.json`
+Create `config/oauth.local.json` in the project root (ignored by Git) with your Google Cloud OAuth client values:
 
-## Getting Started
+```json
+{
+  "QUIRE_GOOGLE_DESKTOP_CLIENT_ID": "your-desktop-client-id.apps.googleusercontent.com",
+  "QUIRE_GOOGLE_DESKTOP_CLIENT_SECRET": "your-desktop-client-secret",
+  "QUIRE_GOOGLE_ANDROID_SERVER_CLIENT_ID": "your-web-server-client-id.apps.googleusercontent.com"
+}
+```
 
-1. **Install dependencies:**
-   ```powershell
-   flutter pub get
-   ```
+### 2. Build Release Binaries
 
-2. **Generate app icons (Android & Windows):**
-   ```powershell
-   dart run flutter_launcher_icons
-   ```
-
----
-
-## OAuth Configuration
-
-OAuth credentials are injected at build time using `--dart-define` so no secrets are hardcoded in the repository.
-
-In **Google Cloud Console** (with the **Google Drive API** enabled), create three OAuth 2.0 Client IDs:
-1. **Web application** — passed as `QUIRE_GOOGLE_ANDROID_SERVER_CLIENT_ID` on Android (`google_sign_in` v7+ requires this for `serverClientId`).
-2. **Android** — configured with your app package name and SHA-1 signing fingerprint.
-3. **Desktop app** — provides `QUIRE_GOOGLE_DESKTOP_CLIENT_ID` and `QUIRE_GOOGLE_DESKTOP_CLIENT_SECRET` for Windows.
-
----
-
-## Build Commands (PowerShell)
-
-### Android (Release APK)
-
+**Android (APK):**
 ```powershell
-flutter build apk --release `
-  --dart-define=QUIRE_GOOGLE_ANDROID_SERVER_CLIENT_ID=YOUR_WEB_CLIENT_ID.apps.googleusercontent.com
+flutter build apk --release --dart-define-from-file=config/oauth.local.json
 ```
 
-Output:
-```text
-build\app\outputs\flutter-apk\app-release.apk
-```
-
-### Windows (Release `.exe`)
-
+**Windows:**
 ```powershell
-flutter build windows --release `
-  --dart-define=QUIRE_GOOGLE_DESKTOP_CLIENT_ID=YOUR_WINDOWS_CLIENT_ID.apps.googleusercontent.com `
-  --dart-define=QUIRE_GOOGLE_DESKTOP_CLIENT_SECRET=YOUR_WINDOWS_CLIENT_SECRET
+flutter build windows --release --dart-define-from-file=config/oauth.local.json
 ```
-
-Output:
-```text
-build\windows\x64\runner\Release\quire.exe
-```
-
-> **Note:** Keep `quire.exe` inside the `Release\` folder alongside all generated `.dll` files and the `data\` directory.
-
-### Adding Quire to the Windows Start Menu
-1. Right-click `build\windows\x64\runner\Release\quire.exe` → **Create shortcut**, and rename it to **Quire**.
-2. Press `Win + R`, enter `shell:programs`, and press **Enter**.
-3. Move the **Quire** shortcut into that folder. Future rebuilds overwrite `quire.exe` in place, so the shortcut stays up to date automatically.
 
 ---
 
-## Notes & Troubleshooting
+## MCP Worker Setup (`quire-mcp-worker`)
 
-- **`clientConfigurationError` on Android:** Ensure you pass a **Web application** OAuth Client ID via `--dart-define=QUIRE_GOOGLE_ANDROID_SERVER_CLIENT_ID=...`.
-- **`Cannot open include file: 'atlbase.h'` on Windows:** Open Visual Studio Installer → **Modify** Build Tools → enable **C++ ATL for x64/x86 (Latest MSVC)**.
-- **Android Notifications:** On devices with aggressive battery management (such as Realme UI), allow background activity for Quire so scheduled reminders fire reliably.
-- **Persistent Windows Sign-In:** Because desktop OAuth uses `googleapis_auth` loopback consent, credentials must be persisted locally (e.g., via `flutter_secure_storage`) if you want sessions to survive app restarts.
+The accompanying Cloudflare Worker uses encrypted runtime secrets in Cloudflare:
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_REFRESH_TOKEN`
+- `MCP_API_KEY`
+- `MCP_OWNER_PASSCODE`
+
+To update a secret via Wrangler:
+```powershell
+npx wrangler secret put GOOGLE_REFRESH_TOKEN
+```
+
+---
+
+## License
+
+Personal project by **Sai Susanth Batta**.
